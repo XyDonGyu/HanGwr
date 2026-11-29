@@ -71,7 +71,7 @@ button:disabled{opacity:.5;cursor:default}
 .kv{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px 14px;align-items:center;margin:0}
 .kv dt{color:var(--muted);font-size:.85rem}
 .kv dd{margin:0;font-family:var(--mono);overflow-wrap:anywhere}
-.out{font-family:var(--mono);font-size:1.1rem;padding:10px 12px;border:1px dashed var(--line);border-radius:6px;min-height:2.6em;overflow-wrap:anywhere;background:var(--tint)}
+.out{font-family:var(--mono);font-size:1.1rem;padding:10px 12px;border:1px dashed var(--line);border-radius:6px;min-height:2.6em;overflow-wrap:anywhere;background:var(--tint);white-space:pre-wrap}
 .outs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px}
 .outs > div{display:flex;flex-direction:column;gap:6px;min-width:0}
 
@@ -104,6 +104,8 @@ details.help[open] summary{margin-bottom:8px}
 
 /* InfoWindow 내용 (지도 위 흰 바탕 고정) */
 .iw{font-family:var(--body);color:#1a2220;max-width:260px;line-height:1.45}
+.iw-h{font-family:var(--display);font-weight:800;font-size:1.25rem;letter-spacing:.03em;color:#1a2220;line-height:1.3;padding-top:4px}
+.iw-h small{display:block;font-family:var(--body);font-weight:700;font-size:.85rem;letter-spacing:0}
 .iw .c{font-family:var(--display);font-weight:800;font-size:1.35rem;letter-spacing:.03em}
 .iw .r{font-family:var(--mono);font-size:.82rem;color:#2b6a8f;overflow-wrap:anywhere}
 .iw .g{font-family:var(--mono);font-size:.75rem;color:#5d6b67}
@@ -409,7 +411,7 @@ function makeMap(el,center,zoom){
 }
 function makeMarker(map,pos){
   var M=google.maps.marker&&google.maps.marker.AdvancedMarkerElement;
-  if(M){var m=new M({map:map,position:pos,gmpDraggable:true});return {raw:m,set:function(p){m.position=p},onClick:function(f){m.addEventListener('gmp-click',f)},onDrag:function(f){m.addListener('dragend',function(){var p=m.position;f(typeof p.lat==='function'?{lat:p.lat(),lng:p.lng()}:p)})}}}
+  if(M){var m=new M({map:map,position:pos,gmpDraggable:true});return {raw:m,set:function(p){m.position=p},onClick:function(f){m.addEventListener('gmp-click',f)},onDrag:function(f){m.addEventListener('gmp-dragend',function(){var p=m.position;f(typeof p.lat==='function'?{lat:p.lat(),lng:p.lng()}:p)})}}}
   var k=new google.maps.Marker({map:map,position:pos,draggable:true});
   return {raw:k,set:function(p){k.setPosition(p)},onClick:function(f){k.addListener('click',f)},onDrag:function(f){k.addListener('dragend',function(e){f({lat:e.latLng.lat(),lng:e.latLng.lng()})})}};
 }
@@ -485,7 +487,7 @@ $('pickApply').onclick=function(){
   closePicker();
   $('gpsIn').value=llText(g);$('gpsErr').textContent='';
   showGps(g);store('hgr-gps',$('gpsIn').value);
-  $('hanIn').value=(pick.addr?pick.addr+' ':'')+'글로100 '+plain(g);
+  $('hanIn').value=(pick.addr?pick.addr+'\n':'')+'글로100 '+plain(g);
   runRom();
   $('hanIn').scrollIntoView({behavior:'smooth',block:'center'});
 };
@@ -513,9 +515,14 @@ function linksHTML(g,name){
     '<a href="https://map.kakao.com/link/map/'+nm+','+q+'" target="_blank" rel="noopener">카카오맵에서 열기</a>'+
     '<a href="https://map.kakao.com/link/to/'+nm+','+q+'" target="_blank" rel="noopener">카카오맵 길찾기</a>';
 }
-function iwContent(g,name){
+function iwHeader(g,name){var h=document.createElement('div');h.className='iw-h';h.innerHTML=(name?'<small>'+esc(name)+'</small>':'')+esc(plain(g));return h}
+function setIW(g,name){
+  if(big.iw.setHeaderContent){big.iw.setHeaderContent(iwHeader(g,name));big.iw.setContent(iwContent(g,name,true))}
+  else big.iw.setContent(iwContent(g,name,false));
+}
+function iwContent(g,name,headed){
   var p=plain(g),d=document.createElement('div');d.className='iw';
-  d.innerHTML=(name?'<div class="n">'+esc(name)+'</div>':'')+'<div class="c">'+esc(p)+'</div><div class="r">'+esc(toRom(p,false))+'<br>'+esc(toRom(p,true))+'</div><div class="g">'+esc(llText(g))+'</div>';
+  d.innerHTML=(headed?'':(name?'<div class="n">'+esc(name)+'</div>':'')+'<div class="c" style="padding-right:28px">'+esc(p)+'</div>')+'<div class="r">'+esc(toRom(p,false))+'<br>'+esc(toRom(p,true))+'</div><div class="g">'+esc(llText(g))+'</div>';
   var b=document.createElement('button');b.type='button';b.textContent='전달문구 복사';b.style.cssText='margin-top:6px;font-size:12px;padding:4px 8px;background:#1f7a4a;border-color:#1f7a4a;color:#fff';
   b.onclick=function(){copyText(msgText(g,name),b)};d.appendChild(b);
   return d;
@@ -527,7 +534,7 @@ function pointAt(pos,quiet,name){
   else big.marker.set(pos);
   $('cName').value=name||'';
   renderCard();
-  big.iw.setContent(iwContent(g,name));big.iw.open({map:big.map,anchor:big.marker.raw});
+  setIW(g,name);big.iw.open({map:big.map,anchor:big.marker.raw});
   store('hgr-last',{lat:pos.lat,lng:pos.lng});
   if(!quiet)$('mapStat').textContent='';
 }
@@ -540,7 +547,7 @@ function renderCard(){
   $('cHelpBody').innerHTML=helpHTML(g);
   $('cNote').textContent='';
 }
-$('cName').addEventListener('input',function(){if(!big.g)return;var n=$('cName').value.trim();$('cLinks').innerHTML=linksHTML(big.g,n);big.iw.setContent(iwContent(big.g,n))});
+$('cName').addEventListener('input',function(){if(!big.g)return;var n=$('cName').value.trim();$('cLinks').innerHTML=linksHTML(big.g,n);setIW(big.g,n)});
 $('cMsg').onclick=function(){if(big.g)copyText(msgText(big.g,$('cName').value.trim()),$('cMsg'))};
 $('cSave').onclick=function(){
   if(!big.g)return;
