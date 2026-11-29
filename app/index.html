@@ -1,0 +1,582 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>한글로망 주소변환</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&family=Nanum+Myeongjo:wght@700;800&display=swap">
+<style>
+/* 배치: 상단 내비게이션(주소변환 · 지도) 아래 한 기둥.
+   주소변환 = GPS/글로100 코드 창 → 한글 주소 → Texture · X 간략화 출력.
+   지도 = 큰 지도 + 결과 카드 + 이력. 지도 모달은 주소변환 화면의 '구글 지도에서 찾기'에서 연다.
+   색: 자음(위도) 파랑, 모음(경도) 빨강, 지도 동작 버튼은 초록. */
+:root{
+  --bg:#f3f5f4; --paper:#ffffff; --fg:#1a2220; --muted:#5d6b67; --line:#d5dedb; --tint:#eef2f1;
+  --accent:#2b6a8f; --accent-soft:#e3eef4; --go:#1f7a4a; --go-fg:#ffffff;
+  --lat:#1f5fbf; --lon:#c23b2a; --mark:#9c5b12; --mark-soft:#f6ecdf; --shade:rgba(10,16,15,.55);
+  --display:"Nanum Myeongjo","Noto Serif KR",serif;
+  --body:"IBM Plex Sans KR","Malgun Gothic","Apple SD Gothic Neo",sans-serif;
+  --mono:"IBM Plex Mono",Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#111716; --paper:#182120; --fg:#e3eae8; --muted:#9caca8; --line:#2c3836; --tint:#1e2827;
+  --accent:#7fbbe0; --accent-soft:#1c2e38; --go:#3fb27a; --go-fg:#0d1513;
+  --lat:#7fb0ff; --lon:#ff8a78; --mark:#f0b46a; --mark-soft:#33281b; --shade:rgba(0,0,0,.65); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#111716; --paper:#182120; --fg:#e3eae8; --muted:#9caca8; --line:#2c3836; --tint:#1e2827;
+  --accent:#7fbbe0; --accent-soft:#1c2e38; --go:#3fb27a; --go-fg:#0d1513;
+  --lat:#7fb0ff; --lon:#ff8a78; --mark:#f0b46a; --mark-soft:#33281b; --shade:rgba(0,0,0,.65); color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--body);font-size:15px;line-height:1.6}
+.top{position:sticky;top:0;z-index:5;background:var(--paper);border-bottom:1px solid var(--line);
+  padding:10px max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px))}
+.top .in{max-width:980px;margin:0 auto;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.brand{font-family:var(--display);font-weight:800;font-size:1.2rem;margin-right:auto}
+.brand small{font-family:var(--body);font-weight:500;font-size:.8rem;color:var(--muted);margin-left:6px}
+nav{display:flex;gap:4px}
+nav a{padding:6px 14px;border-radius:999px;color:var(--fg);text-decoration:none;font-weight:500;border:1px solid transparent}
+nav a[aria-current="page"]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:700}
+main{max-width:980px;margin:0 auto;padding:22px max(16px,env(safe-area-inset-right,0px)) 56px max(16px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:18px}
+main > [hidden]{display:none!important}
+.view{display:flex;flex-direction:column;gap:18px}
+h1{font-family:var(--display);font-size:1.7rem;line-height:1.25;margin:0;text-wrap:balance}
+h2{font-size:1rem;margin:0;font-weight:700}
+.sub{color:var(--muted);margin:4px 0 0;max-width:68ch}
+.panel{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:18px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.panel-h{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+.tag{font:500 .75rem/1 var(--mono);color:var(--muted);letter-spacing:.06em}
+label,.lbl{font-size:.85rem;color:var(--muted);font-weight:700}
+input[type=text],textarea,select{width:100%;font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--fg);min-width:0}
+input.mono{font-family:var(--mono)}
+textarea{min-height:70px;resize:vertical;font-size:1.05rem}
+select{width:auto}
+input:focus-visible,textarea:focus-visible,select:focus-visible,button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--mark);outline-offset:2px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row > input{flex:1 1 16em}
+button{font:inherit;font-size:.92rem;padding:8px 14px;border-radius:7px;border:1px solid var(--accent);background:var(--accent);color:var(--paper);cursor:pointer;white-space:nowrap}
+button.ghost{background:transparent;color:var(--accent)}
+button.go{background:var(--go);border-color:var(--go);color:var(--go-fg);font-weight:700}
+button.sm{font-size:.8rem;padding:4px 10px}
+button:disabled{opacity:.5;cursor:default}
+.err{color:var(--lon);font-size:.88rem;margin:0;min-height:1.2em}
+.hint{color:var(--muted);font-size:.85rem;margin:0}
+.lat{color:var(--lat)} .lon{color:var(--lon)}
+
+/* GPS / 글로100 코드 창 */
+.gps{border-color:var(--go)}
+.code{font-family:var(--display);font-weight:800;font-size:clamp(1.8rem,6vw,2.6rem);line-height:1.2;letter-spacing:.04em;overflow-wrap:anywhere}
+.code .oct{font-family:var(--mono);font-weight:500;font-size:.6em;color:var(--muted);margin-right:.25em}
+.code .dot{color:var(--muted)}
+.code.empty{font-family:var(--body);font-weight:400;font-size:.95rem;color:var(--muted);letter-spacing:0}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px 14px;align-items:center;margin:0}
+.kv dt{color:var(--muted);font-size:.85rem}
+.kv dd{margin:0;font-family:var(--mono);overflow-wrap:anywhere}
+.out{font-family:var(--mono);font-size:1.1rem;padding:10px 12px;border:1px dashed var(--line);border-radius:6px;min-height:2.6em;overflow-wrap:anywhere;background:var(--tint)}
+.outs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px}
+.outs > div{display:flex;flex-direction:column;gap:6px;min-width:0}
+
+/* 표 */
+.tbl{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:center;white-space:nowrap;font-size:.9rem}
+th{font-size:.78rem;color:var(--muted);font-weight:500}
+td.syl{font-family:var(--display);font-weight:800;font-size:1.2rem}
+td.num{font-family:var(--mono)}
+.why{font-size:.88rem;color:var(--muted);margin:0}
+.why b{color:var(--fg)}
+details.help{border:1px solid var(--line);border-radius:7px;padding:8px 12px}
+details.help summary{cursor:pointer;font-weight:700;font-size:.9rem}
+details.help[open] summary{margin-bottom:8px}
+
+/* 지도 */
+.map{width:100%;border:1px solid var(--line);border-radius:8px;background:var(--tint);position:relative;overflow:hidden}
+.map-big{height:min(62vh,520px)}
+.map-err{background:var(--tint);z-index:3}
+.map-msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;color:var(--muted);font-size:.92rem}
+.map-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.links{display:flex;gap:14px;flex-wrap:wrap;font-size:.9rem}
+.links a{color:var(--accent)}
+.hist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.hist li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;border:1px solid var(--line);border-radius:7px;padding:8px 10px}
+.hist .t{min-width:0;overflow-wrap:anywhere}
+.hist .t b{font-family:var(--display);font-size:1.05rem}
+.hist .t span{display:block;font-family:var(--mono);font-size:.78rem;color:var(--muted)}
+
+/* InfoWindow 내용 (지도 위 흰 바탕 고정) */
+.iw{font-family:var(--body);color:#1a2220;max-width:260px;line-height:1.45}
+.iw .c{font-family:var(--display);font-weight:800;font-size:1.35rem;letter-spacing:.03em}
+.iw .r{font-family:var(--mono);font-size:.82rem;color:#2b6a8f;overflow-wrap:anywhere}
+.iw .g{font-family:var(--mono);font-size:.75rem;color:#5d6b67}
+.iw .n{font-weight:700;margin-bottom:2px}
+
+/* 모달 */
+dialog{border:none;padding:0;border-radius:12px;width:min(960px,calc(100vw - 24px));max-height:calc(100dvh - 24px);background:var(--paper);color:var(--fg)}
+dialog::backdrop{background:var(--shade)}
+.mod{display:flex;flex-direction:column;max-height:calc(100dvh - 24px)}
+.mod-h{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.mod-b{padding:12px 16px;overflow:auto;display:flex;flex-direction:column;gap:12px}
+.map-mod{height:min(46dvh,420px);flex:none}
+.pick{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:start}
+.pick .apply{align-self:stretch;display:flex;flex-direction:column;gap:8px;justify-content:flex-start}
+.pick .apply button{padding:12px 22px;font-size:1rem}
+@media (max-width:640px){.pick{grid-template-columns:1fr}.pick .apply{flex-direction:row;order:-1;position:sticky;top:0;z-index:2;background:var(--paper);padding:4px 0}.pick .apply button{flex:1}.map-mod{height:36dvh}}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="in">
+    <div class="brand">한글로망 <small>HanGwr</small></div>
+    <nav aria-label="화면">
+      <a href="#addr" data-view="addr">주소변환</a>
+      <a href="#map" data-view="map">지도</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <!-- ───────────── 주소변환 ───────────── -->
+  <section class="view" id="v-addr" aria-labelledby="h-addr">
+    <div>
+      <h1 id="h-addr">주소변환</h1>
+      <p class="sub">한글 주소를 한글로망 로마자로 바꿉니다. 구글 지도에서 지점을 고르면 그 자리의 GPS 좌표와 글로100(Glo100) 음절 코드가 함께 들어갑니다.</p>
+    </div>
+
+    <section class="panel gps" aria-labelledby="h-gps">
+      <div class="panel-h"><h2 id="h-gps">GPS / 글로100 코드</h2><span class="tag">GPS · GLO100</span></div>
+      <label for="gpsIn">위도, 경도 또는 글로100 코드 (예: <code>37.5390208, 126.7236864</code> · <code>2도샤.며더초야뇨야</code>)</label>
+      <div class="row">
+        <input type="text" id="gpsIn" class="mono" autocomplete="off" spellcheck="false">
+        <button type="button" id="gpsRun" class="ghost">코드 계산</button>
+        <button type="button" id="openPicker" class="go">구글 지도에서 찾기</button>
+      </div>
+      <p class="err" id="gpsErr"></p>
+      <div class="code empty" id="gpsCode">아직 고른 지점이 없습니다.</div>
+      <dl class="kv" id="gpsKv"></dl>
+    </section>
+
+    <section class="panel" aria-labelledby="h-han">
+      <div class="panel-h"><h2 id="h-han">한글 주소</h2><span class="tag">HANGUL</span></div>
+      <textarea id="hanIn" aria-labelledby="h-han">인천광역시 계양구 계산동</textarea>
+      <div class="outs">
+        <div>
+          <span class="lbl">Texture (기본 표기)</span>
+          <div class="out" id="outTex" aria-live="polite"></div>
+          <div><button type="button" class="ghost sm" data-copy="outTex">복사</button></div>
+        </div>
+        <div>
+          <span class="lbl">X 간략화</span>
+          <div class="out" id="outSim" aria-live="polite"></div>
+          <div><button type="button" class="ghost sm" data-copy="outSim">복사</button></div>
+        </div>
+      </div>
+      <p class="hint">한글이 아닌 글자(숫자, 띄어쓰기, 점)는 그대로 둡니다. 두 표기 모두 한글로 그대로 되돌릴 수 있습니다.</p>
+    </section>
+  </section>
+
+  <!-- ───────────── 지도 ───────────── -->
+  <section class="view" id="v-map" aria-labelledby="h-map" hidden>
+    <div>
+      <h1 id="h-map">지도 포인팅</h1>
+      <p class="sub">지도 위 아무 곳이나 누르거나 '내 위치'를 누르면 그 지점의 원천 GPS 좌표를 글로100 코드로 바꿔 핀과 풍선으로 보여 줍니다.</p>
+    </div>
+    <div class="map-tools">
+      <button type="button" id="myLoc" class="go">내 위치</button>
+      <span class="hint" id="mapStat"></span>
+    </div>
+    <div class="map map-big" id="mapBig"><div class="map-msg">지도를 불러오는 중입니다…</div></div>
+
+    <section class="panel" id="card" aria-labelledby="h-card" hidden>
+      <div class="panel-h"><h2 id="h-card">결과</h2><span class="tag">GLO100 · 8단계</span></div>
+      <div class="code" id="cCode"></div>
+      <dl class="kv" id="cKv"></dl>
+      <label for="cName">이름 · 표지 (예: 우리 집, 3번 출구 앞)</label>
+      <div class="row">
+        <input type="text" id="cName" maxlength="40" autocomplete="off">
+        <button type="button" id="cSave">이력에 저장</button>
+        <button type="button" id="cMsg" class="ghost">전달문구 복사</button>
+      </div>
+      <p class="hint" id="cNote"></p>
+      <div class="links" id="cLinks"></div>
+      <details class="help" id="cHelp"><summary>이름 풀이 도움말</summary><div id="cHelpBody"></div></details>
+    </section>
+
+    <section class="panel" aria-labelledby="h-hist">
+      <div class="panel-h"><h2 id="h-hist">저장한 지점</h2><button type="button" id="histClear" class="ghost sm">모두 지우기</button></div>
+      <ul class="hist" id="hist"></ul>
+      <p class="hint" id="histEmpty">저장한 지점이 없습니다. 이 브라우저에만 저장됩니다.</p>
+    </section>
+  </section>
+</main>
+
+<!-- ───────────── 지도 선택 모달 ───────────── -->
+<dialog id="picker" aria-labelledby="h-pick">
+  <div class="mod">
+    <div class="mod-h">
+      <h2 id="h-pick">구글 지도에서 지점 고르기</h2>
+      <button type="button" class="ghost sm" id="pickClose" aria-label="닫기">닫기</button>
+    </div>
+    <div class="mod-b">
+      <div class="map-tools"><button type="button" class="ghost sm" id="pickLoc">내 위치로</button><span class="hint" id="pickStat"></span></div>
+      <div class="row"><input type="text" id="pickIn" class="mono" placeholder="좌표 직접 입력: 37.5390208, 126.7236864" aria-label="좌표 직접 입력" autocomplete="off"><button type="button" class="ghost sm" id="pickGo">이 좌표로</button></div>
+      <div class="map map-mod" id="mapPick"><div class="map-msg">지도를 불러오는 중입니다…</div></div>
+      <div class="pick">
+        <div style="display:flex;flex-direction:column;gap:10px;min-width:0">
+          <div class="code empty" id="pCode">지도 위 지점을 누르세요.</div>
+          <dl class="kv" id="pKv"></dl>
+          <details class="help" id="pHelp"><summary>이름 풀이 도움말</summary><div id="pHelpBody"></div></details>
+        </div>
+        <div class="apply">
+          <button type="button" class="go" id="pickApply" disabled>적용</button>
+          <button type="button" class="ghost" id="pickCancel">취소</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<script>
+(function(){
+'use strict';
+var MAPS_KEY='AIzaSyAEly-5-ykZZ-nkkvvjwAgvoDApcgQFRo0';
+var DEFAULT_CENTER={lat:37.5390208,lng:126.7236864};
+
+/* ── 한글로망 완전가역 로마자 (intro/index.html 변환기와 같은 표) ── */
+var R_CHO=['G','Gg','N','D','Dd','R','M','B','Bb','S','Ss','X','J','Jj','C','K','T','P','H'];
+var R_JUNG=['a','ay','ya','yay','e','ey','ye','yey','o','oa','oay','oy','yo','u','ue','uey','uy','yu','w','wy','y'];
+var R_JONG=['','g','gg','gs','n','nj','nh','d','r','rg','rm','rb','rs','rt','rp','rh','m','b','bs','s','ss','x','j','c','k','t','p','h'];
+function toRom(s,simple){
+  var out='';
+  for(var i=0;i<s.length;i++){
+    var c=s.charCodeAt(i);
+    if(c>=0xAC00&&c<=0xD7A3){
+      var n=c-0xAC00,f=n%28,m=Math.floor(n/28)%21,ini=Math.floor(n/588),v=R_JUNG[m];
+      out+=(simple&&ini===11)?v.charAt(0).toUpperCase()+v.slice(1):R_CHO[ini]+v;
+      out+=R_JONG[f];
+    }else out+=s.charAt(i);
+  }
+  return out;
+}
+
+/* ── Glo100 ── */
+var CON=['ㅇ','ㄱ','ㄴ','ㄷ','ㄹ','ㅁ','ㅂ','ㅅ','ㅈ','ㅊ'];      // 초성 = 위도 숫자
+var VOW=['ㅡ','ㅏ','ㅓ','ㅗ','ㅜ','ㅣ','ㅑ','ㅕ','ㅛ','ㅠ'];      // 중성 = 경도 숫자
+var CHO_I=[11,0,2,3,5,6,7,9,12,14], JUNG_I=[18,0,4,8,13,20,2,6,12,17];
+var STEP=['10°','1°','0.1°','0.01°','0.001°','0.0001°','0.00001°','0.000001°'];
+var SIZE=['약 1,111km','약 111km','약 11km','약 1.1km','약 111m','약 11m','약 1.1m','약 11cm'];
+function syl(a,b){return String.fromCharCode(0xAC00+(CHO_I[a]*21+JUNG_I[b])*28)}
+/* 8분할 구역: 북 1(동0~90) 2(동90~180) 3(서0~90) 4(서90~180), 남 5·6·7·8 */
+function octOf(lat,lon){var b=lon>=90?2:lon>=0?1:lon>-90?3:4;return lat>=0?b:b+4}
+/* 동경·서경 90° 이상은 |경도|-90 */
+function lonOff(lon){var a=Math.abs(lon);return a>=90?a-90:a}
+function digits(v){var n=Math.min(Math.floor(v*1e6+1e-7),99999999);return ('00000000'+n).slice(-8).split('').map(Number)}
+function encode(lat,lon){
+  var oct=octOf(lat,lon),la=digits(Math.abs(lat)),lo=digits(lonOff(lon)),pairs=[];
+  for(var i=0;i<8;i++)pairs.push([la[i],lo[i]]);
+  return {oct:oct,pairs:pairs,lat:lat,lon:lon,off:lonOff(lon)};
+}
+function decode(oct,pairs){
+  var la=0,lo=0;
+  pairs.forEach(function(p,i){var w=Math.pow(10,1-i);la+=p[0]*w;lo+=p[1]*w});
+  var cell=Math.pow(10,2-pairs.length);la+=cell/2;lo+=cell/2;
+  var band=((oct-1)%4)+1,lon=band===1?lo:band===2?lo+90:band===3?-lo:-(lo+90);
+  return {lat:oct>4?-la:la,lon:lon};
+}
+function sylls(g){return g.pairs.map(function(p){return syl(p[0],p[1])})}
+function plain(g){var s=sylls(g);return g.oct+s.slice(0,2).join('')+'.'+s.slice(2).join('')}
+function codeHTML(g){var s=sylls(g);return '<span class="oct">'+g.oct+'</span>'+s.slice(0,2).join('')+'<span class="dot">.</span>'+s.slice(2).join('')}
+function zoneText(g){
+  return g.oct+'구역 · '+(g.lat>=0?'북반구':'남반구')+', '+(g.lon>=0?'동경':'서경')+' '+(Math.abs(g.lon)>=90?'90~180°':'0~90°');
+}
+function fx(v,d){return (+v).toFixed(d)}
+function llText(g){return fx(g.lat,7)+', '+fx(g.lon,7)}
+
+function parseGloCode(s){
+  var m=s.match(/^\s*([1-8])\s*(.*)$/);if(!m)return null;
+  var body=m[2].replace(/[\s.·:]/g,'');if(!body||!/^[가-힣]+$/.test(body))return null;
+  if(body.length>8)throw '글로100 코드는 8음절까지입니다.';
+  var pairs=[];
+  for(var i=0;i<body.length;i++){
+    var c=body.charCodeAt(i)-0xAC00;
+    if(c%28)throw '‘'+body[i]+'’에는 받침이 있어 글로100 음절이 아닙니다.';
+    var a=CHO_I.indexOf(Math.floor(c/588)),b=JUNG_I.indexOf(Math.floor((c%588)/28));
+    if(a<0||b<0)throw '‘'+body[i]+'’는 글로100 표에 없는 음절입니다.';
+    pairs.push([a,b]);
+  }
+  return {oct:+m[1],pairs:pairs};
+}
+function parseLL(s){
+  var nums=s.match(/-?\d+(?:\.\d+)?/g);
+  if(!nums||nums.length!==2)return null;
+  var lat=+nums[0],lon=+nums[1];
+  if(/[Ss남]/.test(s.split(',')[0]||''))lat=-Math.abs(lat);
+  if(/[Ww서]/.test(s.split(',')[1]||''))lon=-Math.abs(lon);
+  if(!(Math.abs(lat)<90))throw '위도는 -90보다 크고 90보다 작아야 합니다.';
+  if(!(Math.abs(lon)<=180))throw '경도는 -180에서 180 사이여야 합니다.';
+  return {lat:lat,lon:lon};
+}
+
+/* 이름 풀이 도움말 표 */
+function helpHTML(g){
+  var la=digits(Math.abs(g.lat)),lo=digits(g.off),s=sylls(g);
+  var hd='<p class="why">① 구역: '+(g.lat>=0?'북위':'남위')+' '+fx(Math.abs(g.lat),6)+'°, '+(g.lon>=0?'동경':'서경')+' '+fx(Math.abs(g.lon),6)+'° → <b>'+g.oct+'구역</b> ('+zoneText(g).split(' · ')[1]+').</p>'+
+    '<p class="why">② 경도 값: '+(Math.abs(g.lon)>=90?'|경도| − 90 = '+fx(Math.abs(g.lon),6)+' − 90 = <b>'+fx(g.off,6)+'</b>':'|경도| = <b>'+fx(g.off,6)+'</b> (90° 미만이라 그대로)')+
+    ' · 위도 값: <b>'+fx(Math.abs(g.lat),6)+'</b>.</p>'+
+    '<p class="why">③ 두 값을 <b>'+la.slice(0,2).join('')+'.'+la.slice(2).join('')+'</b> / <b>'+lo.slice(0,2).join('')+'.'+lo.slice(2).join('')+'</b> 로 적고, 같은 자리끼리 짝지어 <span class="lat">위도 숫자 → 초성</span>, <span class="lon">경도 숫자 → 중성</span>으로 바꿉니다.</p>';
+  var rows=g.pairs.map(function(p,i){
+    return '<tr><td class="num">'+(i+1)+'</td><td class="num">'+STEP[i]+'</td><td>'+SIZE[i]+'</td><td class="num lat">'+p[0]+'</td><td class="num lon">'+p[1]+'</td><td class="num">'+p[0]+p[1]+'</td><td><span class="lat">'+CON[p[0]]+'</span> + <span class="lon">'+VOW[p[1]]+'</span></td><td class="syl">'+s[i]+'</td></tr>';
+  }).join('');
+  return hd+'<div class="tbl"><table><thead><tr><th>단계</th><th>격자</th><th>크기</th><th class="lat">위도</th><th class="lon">경도</th><th>숫자쌍</th><th>초성+중성</th><th>음절</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+    '<p class="why">앞 두 음절(10° · 1°)은 큰 권역, 점 뒤 음절은 차례로 11km → 1.1km → 111m → 11m → 1.1m → 11cm 칸입니다.</p>';
+}
+
+/* ── 공용 ── */
+var $=function(id){return document.getElementById(id)};
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function copyText(t,btn){
+  var o=btn.textContent,done=function(){btn.textContent='복사됨';setTimeout(function(){btn.textContent=o},1300)};
+  var fallback=function(){var ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();try{document.execCommand('copy');done()}catch(e){}ta.remove()};
+  try{navigator.clipboard.writeText(t).then(done,fallback)}catch(e){fallback()}
+}
+function kvRows(el,rows){
+  el.innerHTML='';
+  rows.forEach(function(r){
+    var dt=document.createElement('dt');dt.textContent=r[0];
+    var dd=document.createElement('dd');dd.textContent=r[1];
+    var b=document.createElement('button');b.type='button';b.className='ghost sm';b.textContent='복사';
+    b.onclick=function(){copyText(r[1],b)};
+    el.append(dt,dd,b);
+  });
+}
+function glRows(g){
+  var p=plain(g);
+  return [['원천 GPS',llText(g)],['글로100',p],['Texture',toRom(p,false)],['X 간략화',toRom(p,true)],['구역',zoneText(g)]];
+}
+function store(k,v){try{if(v===undefined)return JSON.parse(localStorage.getItem(k)||'null');localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}}
+
+/* ── 화면 전환 ── */
+function route(){
+  var v=location.hash==='#map'?'map':'addr';
+  $('v-addr').hidden=v!=='addr';$('v-map').hidden=v!=='map';
+  document.querySelectorAll('nav a').forEach(function(a){if(a.dataset.view===v)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
+  if(v==='map')initBigMap();
+}
+window.addEventListener('hashchange',route);
+
+/* ── 주소변환 ── */
+function runRom(){var t=$('hanIn').value;$('outTex').textContent=toRom(t,false);$('outSim').textContent=toRom(t,true);store('hgr-han',t)}
+function showGps(g){
+  $('gpsCode').className='code';$('gpsCode').innerHTML=codeHTML(g);
+  kvRows($('gpsKv'),glRows(g));
+}
+function runGps(){
+  $('gpsErr').textContent='';
+  var s=$('gpsIn').value.trim();if(!s)return;
+  try{
+    var g;
+    var code=parseGloCode(s);
+    if(code){var d=decode(code.oct,code.pairs);g=encode(d.lat,d.lon);g.pairs=code.pairs.concat(g.pairs.slice(code.pairs.length));}
+    else{var ll=parseLL(s);if(!ll)throw '좌표(위도, 경도) 또는 구역 숫자로 시작하는 글로100 코드를 넣어 주세요.';g=encode(ll.lat,ll.lon)}
+    showGps(g);store('hgr-gps',s);return g;
+  }catch(e){$('gpsErr').textContent=e}
+}
+$('hanIn').addEventListener('input',runRom);
+$('gpsRun').onclick=runGps;
+$('gpsIn').addEventListener('keydown',function(e){if(e.key==='Enter')runGps()});
+document.querySelectorAll('[data-copy]').forEach(function(b){b.onclick=function(){copyText($(b.dataset.copy).textContent,b)}});
+
+/* ── Google Maps 로더 ── */
+var mapsP=null,mapsFailed='';
+function loadMaps(){
+  if(mapsP)return mapsP;
+  mapsP=new Promise(function(res,rej){
+    window.gm_authFailure=function(){mapsFailed='Google Maps API 키 인증에 실패했습니다. 키의 허용 웹사이트(HTTP 리퍼러) 설정에 이 페이지 주소가 들어 있는지 확인하세요.';showMapErr(mapsFailed)};
+    window.__hgrMapsReady=function(){res(window.google.maps)};
+    var s=document.createElement('script');
+    s.src='https://maps.googleapis.com/maps/api/js?key='+MAPS_KEY+'&language=ko&region=KR&libraries=marker&loading=async&callback=__hgrMapsReady';
+    s.async=true;s.onerror=function(){rej('Google 지도 스크립트를 불러오지 못했습니다. 인터넷 연결을 확인하세요.')};
+    document.head.appendChild(s);
+  });
+  mapsP.catch(function(e){mapsFailed=String(e);showMapErr(mapsFailed);mapsP=null});
+  return mapsP;
+}
+function showMapErr(m){['mapBig','mapPick'].forEach(function(id){var el=$(id);if(!el)return;
+  var o=el.querySelector('.map-err');if(!o){o=document.createElement('div');o.className='map-msg map-err';el.appendChild(o)}
+  o.innerHTML=esc(m)+'<br>아래 칸에 좌표를 직접 넣거나 내 위치를 써도 코드는 계산됩니다.'})}
+function makeMap(el,center,zoom){
+  el.dataset.ready='1';el.innerHTML='';
+  return new google.maps.Map(el,{center:center,zoom:zoom,mapId:'DEMO_MAP_ID',clickableIcons:false,streetViewControl:false,fullscreenControl:true,mapTypeControl:true,gestureHandling:'greedy'});
+}
+function makeMarker(map,pos){
+  var M=google.maps.marker&&google.maps.marker.AdvancedMarkerElement;
+  if(M){var m=new M({map:map,position:pos,gmpDraggable:true});return {raw:m,set:function(p){m.position=p},onClick:function(f){m.addEventListener('gmp-click',f)},onDrag:function(f){m.addListener('dragend',function(){var p=m.position;f(typeof p.lat==='function'?{lat:p.lat(),lng:p.lng()}:p)})}}}
+  var k=new google.maps.Marker({map:map,position:pos,draggable:true});
+  return {raw:k,set:function(p){k.setPosition(p)},onClick:function(f){k.addListener('click',f)},onDrag:function(f){k.addListener('dragend',function(e){f({lat:e.latLng.lat(),lng:e.latLng.lng()})})}};
+}
+function locate(){
+  return new Promise(function(res,rej){
+    if(!navigator.geolocation)return rej('이 브라우저는 위치 기능을 지원하지 않습니다.');
+    navigator.geolocation.getCurrentPosition(function(p){res({lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy})},
+      function(e){rej(e.code===1?'위치 권한이 거부되었습니다.':'현재 위치를 가져오지 못했습니다.')},{enableHighAccuracy:true,timeout:10000,maximumAge:30000});
+  });
+}
+var geocoder=null;
+function reverseGeocode(pos){
+  return new Promise(function(res){
+    try{geocoder=geocoder||new google.maps.Geocoder();
+      geocoder.geocode({location:pos,language:'ko'},function(r,st){res(st==='OK'&&r&&r[0]?r[0].formatted_address.replace(/^대한민국\s*/,''):'')});
+    }catch(e){res('')}
+  });
+}
+
+/* ── 지도 모달 ── */
+var pick={map:null,marker:null,g:null,addr:''};
+function pickAt(pos){
+  pick.g=encode(pos.lat,pos.lng);pick.addr='';
+  if(pick.marker)pick.marker.set(pos);
+  $('pCode').className='code';$('pCode').innerHTML=codeHTML(pick.g);
+  kvRows($('pKv'),glRows(pick.g));
+  $('pHelpBody').innerHTML=helpHTML(pick.g);
+  $('pickApply').disabled=false;
+  var g0=pick.g;reverseGeocode(pos).then(function(a){if(pick.g===g0)pick.addr=a});
+}
+function openPicker(){
+  var dlg=$('picker');
+  if(dlg.showModal)dlg.showModal();else dlg.setAttribute('open','');
+  $('pickStat').textContent='';
+  var fromGps=runGps();
+  pick.g=null;$('pickApply').disabled=true;
+  pickMyLoc(fromGps);                       // 모달을 열면 현재 위치를 중심으로
+  loadMaps().then(function(){
+    var cur=pick.g?{lat:pick.g.lat,lng:pick.g.lon}:fromGps?{lat:fromGps.lat,lng:fromGps.lon}:DEFAULT_CENTER;
+    if(!pick.map){
+      pick.map=makeMap($('mapPick'),cur,16);
+      pick.marker=makeMarker(pick.map,cur);
+      pick.map.addListener('click',function(e){pickAt({lat:e.latLng.lat(),lng:e.latLng.lng()})});
+      pick.marker.onDrag(pickAt);
+    }else{pick.map.setCenter(cur);pick.marker.set(cur)}
+  },function(){});
+}
+function pickMyLoc(fallback){
+  $('pickStat').textContent='현재 위치를 찾는 중…';
+  locate().then(function(p){
+    $('pickStat').textContent='현재 위치 (정확도 약 '+Math.round(p.acc)+'m). 지도를 눌러 지점을 옮길 수 있습니다.';
+    if(pick.map){pick.map.setCenter(p);pick.map.setZoom(17)}
+    pickAt(p);
+  },function(e){
+    $('pickStat').textContent=e+' 지도를 눌러 지점을 고르세요.';
+    if(!pick.g&&fallback&&fallback.lat!==undefined){var p={lat:fallback.lat,lng:fallback.lon};if(pick.map)pick.map.setCenter(p);pickAt(p)}
+  });
+}
+function closePicker(){var d=$('picker');if(d.close)d.close();else d.removeAttribute('open')}
+$('openPicker').onclick=openPicker;
+$('pickLoc').onclick=function(){pickMyLoc()};
+function pickManual(){
+  try{var ll=parseLL($('pickIn').value);if(!ll)throw '위도, 경도 두 값을 넣어 주세요.';
+    var p={lat:ll.lat,lng:ll.lon};if(pick.map){pick.map.setCenter(p);pick.map.setZoom(17)}pickAt(p);$('pickStat').textContent='입력한 좌표로 옮겼습니다.';
+  }catch(e){$('pickStat').textContent=String(e)}
+}
+$('pickGo').onclick=pickManual;
+$('pickIn').addEventListener('keydown',function(e){if(e.key==='Enter')pickManual()});
+$('pickClose').onclick=closePicker;
+$('pickCancel').onclick=closePicker;
+$('pickApply').onclick=function(){
+  var g=pick.g;if(!g)return;
+  closePicker();
+  $('gpsIn').value=llText(g);$('gpsErr').textContent='';
+  showGps(g);store('hgr-gps',$('gpsIn').value);
+  $('hanIn').value=(pick.addr?pick.addr+' ':'')+'글로100 '+plain(g);
+  runRom();
+  $('hanIn').scrollIntoView({behavior:'smooth',block:'center'});
+};
+
+/* ── 지도 화면 ── */
+var big={map:null,marker:null,iw:null,g:null};
+function initBigMap(){
+  if(big.map||big.loading)return;big.loading=true;
+  loadMaps().then(function(){
+    var last=store('hgr-last');
+    var start=last?{lat:last.lat,lng:last.lng}:DEFAULT_CENTER;
+    big.map=makeMap($('mapBig'),start,last?16:13);
+    big.iw=new google.maps.InfoWindow();
+    big.map.addListener('click',function(e){pointAt({lat:e.latLng.lat(),lng:e.latLng.lng()})});
+    if(last)pointAt(start,true);
+  },function(){big.loading=false});
+}
+function msgText(g,name){
+  var p=plain(g);
+  return (name?'['+name+'] ':'')+'글로100 '+p+' ('+toRom(p,true)+')\nGPS '+llText(g)+'\nhttps://www.google.com/maps?q='+fx(g.lat,7)+','+fx(g.lon,7);
+}
+function linksHTML(g,name){
+  var q=fx(g.lat,7)+','+fx(g.lon,7),nm=encodeURIComponent(name||('글로100 '+plain(g)));
+  return '<a href="https://www.google.com/maps?q='+q+'" target="_blank" rel="noopener">구글 지도에서 열기</a>'+
+    '<a href="https://map.kakao.com/link/map/'+nm+','+q+'" target="_blank" rel="noopener">카카오맵에서 열기</a>'+
+    '<a href="https://map.kakao.com/link/to/'+nm+','+q+'" target="_blank" rel="noopener">카카오맵 길찾기</a>';
+}
+function iwContent(g,name){
+  var p=plain(g),d=document.createElement('div');d.className='iw';
+  d.innerHTML=(name?'<div class="n">'+esc(name)+'</div>':'')+'<div class="c">'+esc(p)+'</div><div class="r">'+esc(toRom(p,false))+'<br>'+esc(toRom(p,true))+'</div><div class="g">'+esc(llText(g))+'</div>';
+  var b=document.createElement('button');b.type='button';b.textContent='전달문구 복사';b.style.cssText='margin-top:6px;font-size:12px;padding:4px 8px;background:#1f7a4a;border-color:#1f7a4a;color:#fff';
+  b.onclick=function(){copyText(msgText(g,name),b)};d.appendChild(b);
+  return d;
+}
+function pointAt(pos,quiet,name){
+  var g=encode(pos.lat,pos.lng);big.g=g;
+  if(!big.marker){big.marker=makeMarker(big.map,pos);big.marker.onDrag(function(p){pointAt(p)});
+    big.marker.onClick(function(){big.iw.open({map:big.map,anchor:big.marker.raw})});}
+  else big.marker.set(pos);
+  $('cName').value=name||'';
+  renderCard();
+  big.iw.setContent(iwContent(g,name));big.iw.open({map:big.map,anchor:big.marker.raw});
+  store('hgr-last',{lat:pos.lat,lng:pos.lng});
+  if(!quiet)$('mapStat').textContent='';
+}
+function renderCard(){
+  var g=big.g,name=$('cName').value.trim();
+  $('card').hidden=false;
+  $('cCode').innerHTML=codeHTML(g);
+  kvRows($('cKv'),glRows(g));
+  $('cLinks').innerHTML=linksHTML(g,name);
+  $('cHelpBody').innerHTML=helpHTML(g);
+  $('cNote').textContent='';
+}
+$('cName').addEventListener('input',function(){if(!big.g)return;var n=$('cName').value.trim();$('cLinks').innerHTML=linksHTML(big.g,n);big.iw.setContent(iwContent(big.g,n))});
+$('cMsg').onclick=function(){if(big.g)copyText(msgText(big.g,$('cName').value.trim()),$('cMsg'))};
+$('cSave').onclick=function(){
+  if(!big.g)return;
+  var h=store('hgr-hist')||[],name=$('cName').value.trim();
+  h.unshift({name:name,lat:big.g.lat,lng:big.g.lon,code:plain(big.g),t:Date.now()});
+  store('hgr-hist',h.slice(0,100));drawHist();
+  $('cNote').textContent='이 브라우저의 이력에 저장했습니다.';
+};
+$('myLoc').onclick=function(){
+  $('mapStat').textContent='현재 위치를 찾는 중…';
+  loadMaps().then(function(){initBigMap();return locate()}).then(function(p){
+    var go=function(){big.map.setCenter(p);big.map.setZoom(17);pointAt(p,true);$('mapStat').textContent='현재 위치 (정확도 약 '+Math.round(p.acc)+'m)'};
+    if(big.map)go();else setTimeout(go,300);
+  },function(e){$('mapStat').textContent=String(e)});
+};
+function drawHist(){
+  var h=store('hgr-hist')||[],ul=$('hist');ul.innerHTML='';
+  $('histEmpty').hidden=h.length>0;$('histClear').hidden=!h.length;
+  h.forEach(function(it,i){
+    var li=document.createElement('li'),t=document.createElement('div');t.className='t';
+    t.innerHTML='<b>'+esc(it.name||it.code)+'</b>'+(it.name?' '+esc(it.code):'')+'<span>'+fx(it.lat,7)+', '+fx(it.lng,7)+' · '+new Date(it.t).toLocaleString('ko-KR')+'</span>';
+    var go=document.createElement('button');go.type='button';go.className='ghost sm';go.textContent='보기';
+    go.onclick=function(){if(!big.map)return;var p={lat:it.lat,lng:it.lng};big.map.setCenter(p);big.map.setZoom(17);pointAt(p,false,it.name);window.scrollTo({top:0,behavior:'smooth'})};
+    var del=document.createElement('button');del.type='button';del.className='ghost sm';del.textContent='지우기';
+    del.onclick=function(){h.splice(i,1);store('hgr-hist',h);drawHist()};
+    li.append(t,go,del);ul.appendChild(li);
+  });
+}
+$('histClear').onclick=function(){if(confirm('저장한 지점을 모두 지울까요?')){store('hgr-hist',[]);drawHist()}};
+
+/* ── 시작 ── */
+var sv=store('hgr-han');if(typeof sv==='string')$('hanIn').value=sv;
+var sg=store('hgr-gps');if(typeof sg==='string'){$('gpsIn').value=sg;runGps()}
+runRom();drawHist();route();
+window.__hgrApp={encode:encode,plain:plain,toRom:toRom,decode:decode};
+})();
+</script>
+</body>
+</html>

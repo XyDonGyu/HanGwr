@@ -12,6 +12,7 @@
 | [`docs/`](docs/) | **연구 정리 문서**. 핵심 관점(음성은 공간 기반 상대 정보), 계층 정보 모형, 한글로망 표기, Glo100 좌표 주소, 정음 조표와 표기 규칙 초안, 정음 도량형, 각론(인지 신호 선택의 기초 연구), 측정 근거, 기원 가설. [바로 읽기](docs/research.md) · PDF · 워드 |
 | [`textbook/`](textbook/) | **정음 발음 훈련 교재**. 정음 궤적 추적기로 모음, 복모음, 장음, 자음, 음성 호출을 단계별로 연습하는 13개 과와 외국인 학습자 과정, 기록지, 사례 보고서 양식 |
 | [`tracker/`](tracker/) | **정음 궤적 추적기**. 녹음에서 F0, F1, F2를 재어 조음 공간의 길이(L1, L2, L0c, P0c)로 바꾸고 궤적을 그리는 연구용 도구 (시운전 단계) |
+| [`app/`](app/) | **한글로망 주소변환 앱**. 한글 주소 → Texture · X 간략화 변환, 구글 지도에서 지점을 골라 GPS 좌표와 Glo100 코드를 넣는 지도 모달, 지도 포인팅 화면(핀·풍선, 이름 붙여 저장, 전달문구 복사, 구글지도·카카오맵 연결) |
 | [`tools/`](tools/) | **Glo100 좌표 주소 변환기**(좌표 ↔ 음절 주소, 음성 호출, 확인 음절), **정음 단위 변환기**(SI 단위 ↔ 정음 음절) |
 
 ## 쓰는 법
@@ -26,6 +27,7 @@
 | 한글로망 소개와 대응 규칙 | [`intro/index.html`](intro/index.html) |
 | 정음 궤적 추적기 | [`tracker/index.html`](tracker/index.html) |
 | 정음 발음 훈련 교재 | [`textbook/index.html`](textbook/index.html) |
+| 한글로망 주소변환 앱 (지도 연동) | [`app/index.html`](app/index.html) |
 | Glo100 좌표 주소 변환기 | [`tools/glo100.html`](tools/glo100.html) |
 | 정음 단위 변환기 | [`tools/jeongeum-units.html`](tools/jeongeum-units.html) |
 
