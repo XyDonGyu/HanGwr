@@ -515,17 +515,30 @@ function openPicker(){
   var dlg=$('picker');
   if(dlg.showModal)dlg.showModal();else dlg.setAttribute('open','');
   $('pickStat').textContent='';
-  var fromGps=runGps();
-  pick.g=null;$('pickApply').disabled=true;
-  pickMyLoc(fromGps);                       // 모달을 열면 현재 위치를 중심으로
+  // 시작점 우선순위: 코드 창에 새로 넣은 좌표 → 모달에서 마지막으로 고른 지점 → 코드 창의 좌표 → 현재 위치
+  var gpsTxt=$('gpsIn').value.trim(),fromGps=gpsTxt?runGps():null,start=null,keep=false;
+  if(fromGps&&gpsTxt!==pick.applied)start={lat:fromGps.lat,lng:fromGps.lon};
+  else if(pick.g)keep=true;
+  else if(fromGps)start={lat:fromGps.lat,lng:fromGps.lon};
+  if(keep){
+    $('pickApply').disabled=false;
+    $('pickStat').textContent='이전에 고른 지점입니다. 현재 위치로 가려면 [내 위치로]를 누르세요.';
+  }else if(start){
+    if(pick.map){pick.map.setCenter(start);pick.map.setZoom(17)}
+    pickAt(start);
+    $('pickStat').textContent='코드 창의 좌표에서 시작합니다. 현재 위치로 가려면 [내 위치로]를 누르세요.';
+  }else{
+    pick.g=null;$('pickApply').disabled=true;
+    pickMyLoc();
+  }
   loadMaps().then(function(){
-    var cur=pick.g?{lat:pick.g.lat,lng:pick.g.lon}:fromGps?{lat:fromGps.lat,lng:fromGps.lon}:DEFAULT_CENTER;
+    var cur=pick.g?{lat:pick.g.lat,lng:pick.g.lon}:DEFAULT_CENTER;
     if(!pick.map){
-      pick.map=makeMap($('mapPick'),cur,16);
+      pick.map=makeMap($('mapPick'),cur,17);
       pick.marker=makeMarker(pick.map,cur);
       pick.map.addListener('click',function(e){pickAt({lat:e.latLng.lat(),lng:e.latLng.lng()})});
       pick.marker.onDrag(pickAt);
-    }else{pick.map.setCenter(cur);pick.marker.set(cur)}
+    }else if(!keep){pick.map.setCenter(cur);pick.marker.set(cur)}
   },function(){});
 }
 function pickMyLoc(fallback){
@@ -554,7 +567,7 @@ $('pickCancel').onclick=closePicker;
 $('pickApply').onclick=function(){
   var g=pick.g;if(!g)return;
   closePicker();
-  $('gpsIn').value=llText(g);$('gpsErr').textContent='';
+  $('gpsIn').value=llText(g);pick.applied=$('gpsIn').value;$('gpsErr').textContent='';
   showGps(g);store('hgr-gps',$('gpsIn').value);
   $('hanIn').value=(pick.addr?pick.addr+'\n':'')+'글로100 '+plain(g);
   runRom();
