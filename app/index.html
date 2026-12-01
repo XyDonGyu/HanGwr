@@ -349,7 +349,8 @@ function helpHTML(g){
     return '<tr><td class="num">'+(i+1)+'</td><td class="num">'+STEP[i]+'</td><td>'+SIZE[i]+'</td><td class="num lat">'+p[0]+'</td><td class="num lon">'+p[1]+'</td><td class="num">'+p[0]+p[1]+'</td><td><span class="lat">'+CON[p[0]]+'</span> + <span class="lon">'+VOW[p[1]]+'</span></td><td class="syl">'+s[i]+'</td></tr>';
   }).join('');
   return hd+'<div class="tbl"><table><thead><tr><th>단계</th><th>격자</th><th>크기</th><th class="lat">위도</th><th class="lon">경도</th><th>숫자쌍</th><th>초성+중성</th><th>음절</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
-    '<p class="why">앞 두 음절(10° · 1°)은 큰 권역, 점 뒤 음절은 차례로 11km → 1.1km → 111m → 11m → 1.1m → 11cm 칸입니다.</p>';
+    '<p class="why">앞 두 음절(10° · 1°)은 큰 권역, 점 뒤 음절은 차례로 11km → 1.1km → 111m → 11m → 1.1m → 11cm 칸입니다.</p>'+
+    '<p class="why">큰 칸에는 여러 나라나 행정구역이 함께 들어갑니다(예: 10° 칸 하나에 태국·라오스·캄보디아·베트남). 확대 경로의 지명은 칸 가운데가 아니라 <b>고른 지점이 속한 행정 단위를 위로 올려 붙인 것</b>입니다. 동·군 같은 하위 행정구역도 칸과 경계가 다를 수 있습니다.</p>';
 }
 
 /* ── 확대 경로: 구역 블록에서 음절 하나마다 10×10 칸으로 들어간다 ── */
@@ -388,12 +389,13 @@ function renderZoom(el,g,onPick,sel){
     var meta=i===0?(g.lat>=0?'북':'남')+'반구 · '+(g.lon>=0?'동경':'서경')+' '+(Math.abs(g.lon)>=90?'90~180°':'0~90°'):STEP[i-1]+' 칸 · '+SIZE[i-1].replace('약 ','')+'<br>'+esc(toRom(s[i-1],false));
     return '<'+tag+(onPick?' type="button"':'')+' class="zp'+(sel===i?' on':'')+'" data-i="'+i+'"'+(onPick?' aria-label="'+(i===0?'구역 블록':i+'단계 칸')+'으로 지도 이동"':'')+'>'+zoomSVG(g,i)+top+'<div class="zm">'+meta+'</div><div class="zn'+(i===0?'':' dim')+'" data-n="'+i+'">'+(i===0?'세계':'…')+'</div></'+tag+'>';
   });
-  el.innerHTML='<div class="zoom-h"><b>확대 경로</b><span>'+(onPick?'칸을 누르면 지도가 그 칸으로 이동합니다. ':'')+'지명은 각 칸 가운데 지점 기준(구글 지도)</span></div><div class="zrow">'+cells.join('<span class="zarr" aria-hidden="true">›</span>')+'</div>';
+  el.innerHTML='<div class="zoom-h"><b>확대 경로</b><span>'+(onPick?'칸을 누르면 지도가 그 칸으로 이동합니다. ':'')+'지명은 고른 지점이 속한 행정 단위(구글 지도)</span></div><div class="zrow">'+cells.join('<span class="zarr" aria-hidden="true">›</span>')+'</div>';
   fillNames(el,g);
   if(onPick)el.querySelectorAll('button.zp').forEach(function(b){b.onclick=function(){
     el.querySelectorAll('.zp.on').forEach(function(x){x.classList.remove('on')});b.classList.add('on');onPick(+b.dataset.i)}});
 }
-/* 칸 가운데 지명: 단계마다 알맞은 행정 단위를 고르고, 위 단계와 같으면 '위와 같음', 결과가 없으면 바다·정보 없음 */
+/* 지명(상위 보정): 고른 지점 하나의 주소에서 단계마다 알맞은 상위 행정 단위를 꺼내 붙인다.
+   큰 칸에는 여러 나라·행정구역이 들어가지만, 지점이 속한 단위를 위로 올려 쓰면 이름이 일관된다. */
 var NAME_PREF=[null,
   ['country'],
   ['administrative_area_level_1','country'],
@@ -403,20 +405,19 @@ var NAME_PREF=[null,
   ['route','sublocality_level_4','sublocality_level_3','neighborhood','sublocality_level_2','administrative_area_level_4'],
   ['premise','route'],
   ['premise','route']];
-var nameCache={},geoQueue=Promise.resolve();
-function cellKey(g,i){return g.oct+':'+g.pairs.slice(0,i).map(function(p){return p.join('')}).join('')}
-function geocodeCell(g,i){
-  var k=cellKey(g,i);if(nameCache[k])return nameCache[k];
-  var b=cellBounds(g,i),pos={lat:(b.s+b.n)/2,lng:(b.w+b.e)/2};
-  var job=geoQueue.then(function(){return new Promise(function(res){
+var pointCache={};
+function geocodePoint(lat,lng){
+  var k=(+lat).toFixed(7)+','+(+lng).toFixed(7);if(pointCache[k])return pointCache[k];
+  if(!(window.google&&google.maps&&google.maps.Geocoder))return Promise.resolve(null);   // 지도 스크립트 전: 저장하지 않음
+  var job=new Promise(function(res){
     try{geocoder=geocoder||new google.maps.Geocoder();
-      geocoder.geocode({location:pos,language:'ko'},function(r,st){
-        if(st==='OK')res((r||[]).filter(function(x){return !(x.types.length===1&&x.types[0]==='plus_code')}));else if(st==='ZERO_RESULTS')res([]);else{delete nameCache[k];res(null)}
+      geocoder.geocode({location:{lat:+lat,lng:+lng},language:'ko'},function(r,st){
+        if(st==='OK')res((r||[]).filter(function(x){return !(x.types.length===1&&x.types[0]==='plus_code')}));
+        else if(st==='ZERO_RESULTS')res([]);else{delete pointCache[k];res(null)}
       });
-    }catch(e){delete nameCache[k];res(null)}
-  })}).then(function(v){return new Promise(function(res){setTimeout(function(){res(v)},120)})});
-  geoQueue=job.then(function(){},function(){});
-  nameCache[k]=job;return job;
+    }catch(e){delete pointCache[k];res(null)}
+  });
+  pointCache[k]=job;return job;
 }
 function pickName(results,i){
   if(!results||!results.length)return '';
@@ -431,30 +432,22 @@ function pickName(results,i){
   }
   return '';
 }
-function featureName(results){
-  for(var a=0;a<(results||[]).length;a++){var cs=results[a].address_components||[];
-    for(var c=0;c<cs.length;c++)if(cs[c].types.indexOf('natural_feature')>=0)return cs[c].long_name}
-  return '';
-}
 function fillNames(el,g){
   var tok=String(Math.random());el.dataset.tok=tok;
   setTimeout(function(){
     if(el.dataset.tok!==tok)return;
-    loadMaps().then(function(){
+    loadMaps().then(function(){return geocodePoint(g.lat,g.lon)}).then(function(res){
+      if(el.dataset.tok!==tok)return;
       var prev='';
-      (function step(i){
-        if(i>8||el.dataset.tok!==tok)return;
-        geocodeCell(g,i).then(function(res){
-          if(el.dataset.tok!==tok)return;
-          var slot=el.querySelector('.zn[data-n="'+i+'"]');if(!slot)return;
-          var nm=res===null?'':pickName(res,i);
-          if(res===null){slot.textContent='지명을 받지 못함';slot.className='zn dim'}
-          else if(!nm){var nf=featureName(res);slot.textContent=nf?'가운데: '+nf:(res.length?'해당 단위 없음':'가운데는 바다·정보 없음');slot.className='zn dim'}
-          else if(nm===prev){slot.textContent='위와 같음 ('+nm+')';slot.className='zn dim'}
-          else{slot.textContent=nm;slot.className='zn';prev=nm}
-          step(i+1);
-        });
-      })(1);
+      for(var i=1;i<=8;i++){
+        var slot=el.querySelector('.zn[data-n="'+i+'"]');if(!slot)continue;
+        var nm=res?pickName(res,i):'';
+        if(res===null){slot.textContent='지명을 받지 못함';slot.className='zn dim'}
+        else if(!res.length){slot.textContent=i===1?'바다·정보 없음':'';slot.className='zn dim'}
+        else if(!nm){slot.textContent='해당 단위 없음';slot.className='zn dim'}
+        else if(nm===prev){slot.textContent='위와 같음 ('+nm+')';slot.className='zn dim'}
+        else{slot.textContent=nm;slot.className='zn';prev=nm}
+      }
     },function(){el.querySelectorAll('.zn[data-n]').forEach(function(z){if(z.dataset.n!=='0')z.textContent=''})});
   },350);
 }
@@ -559,12 +552,8 @@ function locate(){
   });
 }
 var geocoder=null;
-function reverseGeocode(pos){
-  return new Promise(function(res){
-    try{geocoder=geocoder||new google.maps.Geocoder();
-      geocoder.geocode({location:pos,language:'ko'},function(r,st){res(st==='OK'&&r&&r[0]?r[0].formatted_address.replace(/^대한민국\s*/,''):'')});
-    }catch(e){res('')}
-  });
+function reverseGeocode(pos){   // 확대 경로 지명과 같은 요청을 함께 쓴다
+  return geocodePoint(pos.lat,pos.lng).then(function(r){return r&&r[0]?r[0].formatted_address.replace(/^대한민국\s*/,''):''});
 }
 
 /* ── 지도 모달 ── */
@@ -577,7 +566,7 @@ function pickAt(pos){
   clearCell(pick);var gz=pick.g;renderZoom($('pZoom'),gz,function(i){showCell(pick,gz,i)});
   $('pHelpBody').innerHTML=helpHTML(pick.g);
   $('pickApply').disabled=false;
-  var g0=pick.g;reverseGeocode(pos).then(function(a){if(pick.g===g0)pick.addr=a});
+  var g0=pick.g;loadMaps().then(function(){return reverseGeocode(pos)}).then(function(a){if(pick.g===g0)pick.addr=a},function(){});
 }
 function openPicker(){
   var dlg=$('picker');
