@@ -75,6 +75,21 @@ button:disabled{opacity:.5;cursor:default}
 .outs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px}
 .outs > div{display:flex;flex-direction:column;gap:6px;min-width:0}
 
+/* 확대 경로 패널 */
+.zoom{display:flex;flex-direction:column;gap:6px}
+.zoom-h{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}
+.zoom-h b{font-size:.9rem}
+.zoom-h span{font-size:.8rem;color:var(--muted)}
+.zrow{display:flex;gap:4px;overflow-x:auto;padding:2px 2px 8px;scroll-snap-type:x proximity}
+.zp{flex:none;width:118px;display:flex;flex-direction:column;align-items:stretch;gap:2px;padding:6px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--fg);font:inherit;text-align:left;scroll-snap-align:start;white-space:normal}
+button.zp{cursor:pointer}
+button.zp:hover{border-color:var(--accent)}
+.zp.on{border-color:var(--lon);box-shadow:0 0 0 2px var(--lon) inset}
+.zp svg{width:100%;height:auto;display:block}
+.zp .zs{font-family:var(--display);font-weight:800;font-size:1.25rem;line-height:1.1}
+.zp .zs small{font-family:var(--mono);font-weight:500;font-size:.72rem;color:var(--accent);margin-left:4px}
+.zp .zm{font-family:var(--mono);font-size:.72rem;color:var(--muted);line-height:1.3}
+.zarr{flex:none;align-self:center;color:var(--muted);font-size:.9rem}
 /* 표 */
 .tbl{overflow-x:auto}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
@@ -155,6 +170,7 @@ dialog::backdrop{background:var(--shade)}
       <p class="err" id="gpsErr"></p>
       <div class="code empty" id="gpsCode">아직 고른 지점이 없습니다.</div>
       <dl class="kv" id="gpsKv"></dl>
+      <div class="zoom" id="gpsZoom" hidden></div>
     </section>
 
     <section class="panel" aria-labelledby="h-han">
@@ -192,6 +208,7 @@ dialog::backdrop{background:var(--shade)}
       <div class="panel-h"><h2 id="h-card">결과</h2><span class="tag">GLO100 · 8단계</span></div>
       <div class="code" id="cCode"></div>
       <dl class="kv" id="cKv"></dl>
+      <div class="zoom" id="cZoom"></div>
       <label for="cName">이름 · 표지 (예: 우리 집, 3번 출구 앞)</label>
       <div class="row">
         <input type="text" id="cName" maxlength="40" autocomplete="off">
@@ -226,6 +243,7 @@ dialog::backdrop{background:var(--shade)}
         <div style="display:flex;flex-direction:column;gap:10px;min-width:0">
           <div class="code empty" id="pCode">지도 위 지점을 누르세요.</div>
           <dl class="kv" id="pKv"></dl>
+          <div class="zoom" id="pZoom" hidden></div>
           <details class="help" id="pHelp"><summary>이름 풀이 도움말</summary><div id="pHelpBody"></div></details>
         </div>
         <div class="apply">
@@ -332,6 +350,55 @@ function helpHTML(g){
     '<p class="why">앞 두 음절(10° · 1°)은 큰 권역, 점 뒤 음절은 차례로 11km → 1.1km → 111m → 11m → 1.1m → 11cm 칸입니다.</p>';
 }
 
+/* ── 확대 경로: 구역 블록에서 음절 하나마다 10×10 칸으로 들어간다 ── */
+var ZONE_LAYOUT=[[4,3,1,2],[8,7,5,6]];   // 서경180~90, 서경90~0, 동경0~90, 동경90~180
+function cellBounds(g,i){
+  var band=((g.oct-1)%4)+1,south=g.oct>4,lo=0,off=0,sz=90;
+  if(i>0){sz=Math.pow(10,2-i);for(var j=0;j<i-1;j++){var w=Math.pow(10,1-j);lo+=g.pairs[j][0]*w;off+=g.pairs[j][1]*w}
+    lo+=g.pairs[i-1][0]*Math.pow(10,2-i);off+=g.pairs[i-1][1]*Math.pow(10,2-i)}
+  var la=south?[-(lo+sz),-lo]:[lo,lo+sz];
+  var base=(band===2||band===4)?90:0,w0=base+off,w1=base+off+sz;
+  var ln=(band>=3)?[-w1,-w0]:[w0,w1];
+  return {s:Math.max(-85,la[0]),n:Math.min(85,la[1]),w:ln[0],e:ln[1]};
+}
+function zoomSVG(g,i){
+  var S=100,h='<svg viewBox="-2 -2 '+(S+4)+' '+(S+4)+'" aria-hidden="true">';
+  if(i===0){
+    var cw=S/4,ch=S/2;
+    ZONE_LAYOUT.forEach(function(row,ri){row.forEach(function(z,ci){
+      var on=z===g.oct;
+      h+='<rect x="'+ci*cw+'" y="'+ri*ch+'" width="'+cw+'" height="'+ch+'" fill="'+(on?'#ffd400':'none')+'" stroke="'+(on?'#d0021b':'currentColor')+'" stroke-opacity="'+(on?1:.35)+'" stroke-width="'+(on?2.5:1)+'"/>'+
+        '<text x="'+(ci*cw+cw/2)+'" y="'+(ri*ch+ch/2+6)+'" text-anchor="middle" font-size="17" font-weight="700" fill="'+(on?'#d0021b':'currentColor')+'" fill-opacity="'+(on?1:.55)+'">'+z+'</text>'})});
+    h+='<line x1="0" y1="50" x2="100" y2="50" stroke="currentColor" stroke-opacity=".7"/><line x1="50" y1="0" x2="50" y2="100" stroke="currentColor" stroke-opacity=".7"/>';
+    return h+'</svg>';
+  }
+  var n=i===1?9:10,c=S/n,p=g.pairs[i-1];
+  var row=g.lat>=0?(n-1-p[0]):p[0],col=g.lon>=0?p[1]:(n-1-p[1]);
+  for(var k=0;k<=n;k++){h+='<line x1="'+k*c+'" y1="0" x2="'+k*c+'" y2="'+S+'" stroke="currentColor" stroke-opacity=".28"/><line x1="0" y1="'+k*c+'" x2="'+S+'" y2="'+k*c+'" stroke="currentColor" stroke-opacity=".28"/>'}
+  h+='<rect x="'+col*c+'" y="'+row*c+'" width="'+c+'" height="'+c+'" fill="#ffd400" stroke="#d0021b" stroke-width="2.5"/>';
+  return h+'</svg>';
+}
+function renderZoom(el,g,onPick,sel){
+  if(!el)return;el.hidden=false;
+  var s=sylls(g),tag=onPick?'button':'div';
+  var cells=[0,1,2,3,4,5,6,7,8].map(function(i){
+    var top=i===0?'<div class="zs">'+g.oct+'<small>구역</small></div>':'<div class="zs">'+s[i-1]+'<small>'+g.pairs[i-1].join('')+'</small></div>';
+    var meta=i===0?(g.lat>=0?'북':'남')+'반구 · '+(g.lon>=0?'동경':'서경')+' '+(Math.abs(g.lon)>=90?'90~180°':'0~90°'):STEP[i-1]+' 칸 · '+SIZE[i-1].replace('약 ','')+'<br>'+esc(toRom(s[i-1],false));
+    return '<'+tag+(onPick?' type="button"':'')+' class="zp'+(sel===i?' on':'')+'" data-i="'+i+'"'+(onPick?' aria-label="'+(i===0?'구역 블록':i+'단계 칸')+'으로 지도 이동"':'')+'>'+zoomSVG(g,i)+top+'<div class="zm">'+meta+'</div></'+tag+'>';
+  });
+  el.innerHTML='<div class="zoom-h"><b>확대 경로</b><span>'+(onPick?'칸을 누르면 지도가 그 칸으로 이동합니다':'구역 블록에서 음절마다 한 칸씩 들어갑니다')+'</span></div><div class="zrow">'+cells.join('<span class="zarr" aria-hidden="true">›</span>')+'</div>';
+  if(onPick)el.querySelectorAll('button.zp').forEach(function(b){b.onclick=function(){
+    el.querySelectorAll('.zp.on').forEach(function(x){x.classList.remove('on')});b.classList.add('on');onPick(+b.dataset.i)}});
+}
+function showCell(holder,g,i){
+  if(!holder.map||!window.google)return;
+  var b=cellBounds(g,i),bounds=new google.maps.LatLngBounds({lat:b.s,lng:b.w},{lat:b.n,lng:b.e});
+  if(!holder.rect)holder.rect=new google.maps.Rectangle({map:holder.map,bounds:bounds,strokeColor:'#d0021b',strokeWeight:2,fillColor:'#ffd400',fillOpacity:.12,clickable:false});
+  else{holder.rect.setBounds(bounds);holder.rect.setMap(holder.map)}
+  holder.map.fitBounds(bounds,24);
+}
+function clearCell(holder){if(holder.rect)holder.rect.setMap(null)}
+
 /* ── 공용 ── */
 var $=function(id){return document.getElementById(id)};
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
@@ -370,6 +437,7 @@ function runRom(){var t=$('hanIn').value;$('outTex').textContent=toRom(t,false);
 function showGps(g){
   $('gpsCode').className='code';$('gpsCode').innerHTML=codeHTML(g);
   kvRows($('gpsKv'),glRows(g));
+  renderZoom($('gpsZoom'),g,null);
 }
 function runGps(){
   $('gpsErr').textContent='';
@@ -438,6 +506,7 @@ function pickAt(pos){
   if(pick.marker)pick.marker.set(pos);
   $('pCode').className='code';$('pCode').innerHTML=codeHTML(pick.g);
   kvRows($('pKv'),glRows(pick.g));
+  clearCell(pick);var gz=pick.g;renderZoom($('pZoom'),gz,function(i){showCell(pick,gz,i)});
   $('pHelpBody').innerHTML=helpHTML(pick.g);
   $('pickApply').disabled=false;
   var g0=pick.g;reverseGeocode(pos).then(function(a){if(pick.g===g0)pick.addr=a});
@@ -543,6 +612,7 @@ function renderCard(){
   $('card').hidden=false;
   $('cCode').innerHTML=codeHTML(g);
   kvRows($('cKv'),glRows(g));
+  clearCell(big);renderZoom($('cZoom'),g,function(i){showCell(big,g,i)});
   $('cLinks').innerHTML=linksHTML(g,name);
   $('cHelpBody').innerHTML=helpHTML(g);
   $('cNote').textContent='';
