@@ -75,6 +75,11 @@ button:disabled{opacity:.5;cursor:default}
 .outs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px}
 .outs > div{display:flex;flex-direction:column;gap:6px;min-width:0}
 
+/* 홈 원점 */
+.home{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:.88rem;color:var(--muted);background:var(--tint);border-radius:7px;padding:6px 10px}
+.home b{color:var(--go);font-weight:700}
+.home .hc{font-family:var(--display);font-weight:800;font-size:1rem;color:var(--fg)}
+.home .sp{flex:1 1 auto}
 /* 확대 경로 패널 */
 .zoom{display:flex;flex-direction:column;gap:6px}
 .zoom-h{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}
@@ -170,6 +175,7 @@ dialog::backdrop{background:var(--shade)}
         <button type="button" id="openPicker" class="go">구글 지도에서 찾기</button>
       </div>
       <p class="err" id="gpsErr"></p>
+      <div class="home" id="homeBar"></div>
       <div class="code empty" id="gpsCode">아직 고른 지점이 없습니다.</div>
       <dl class="kv" id="gpsKv"></dl>
       <div class="zoom" id="gpsZoom" hidden></div>
@@ -216,6 +222,7 @@ dialog::backdrop{background:var(--shade)}
         <input type="text" id="cName" maxlength="40" autocomplete="off">
         <button type="button" id="cSave">이력에 저장</button>
         <button type="button" id="cMsg" class="ghost">전달문구 복사</button>
+        <button type="button" id="cHome" class="ghost">홈으로 지정</button>
       </div>
       <p class="hint" id="cNote"></p>
       <div class="links" id="cLinks"></div>
@@ -238,7 +245,7 @@ dialog::backdrop{background:var(--shade)}
       <button type="button" class="ghost sm" id="pickClose" aria-label="닫기">닫기</button>
     </div>
     <div class="mod-b">
-      <div class="map-tools"><button type="button" class="ghost sm" id="pickLoc">내 위치로</button><span class="hint" id="pickStat"></span></div>
+      <div class="map-tools"><button type="button" class="ghost sm" id="pickLoc">내 위치로</button><button type="button" class="ghost sm" id="pickHome">여기를 홈으로</button><span class="hint" id="pickStat"></span></div>
       <div class="row"><input type="text" id="pickIn" class="mono" placeholder="좌표 직접 입력: 37.5390208, 126.7236864" aria-label="좌표 직접 입력" autocomplete="off"><button type="button" class="ghost sm" id="pickGo">이 좌표로</button></div>
       <div class="map map-mod" id="mapPick"><div class="map-msg">지도를 불러오는 중입니다…</div></div>
       <div class="pick">
@@ -480,7 +487,65 @@ function kvRows(el,rows){
 }
 function glRows(g){
   var p=plain(g);
-  return [['원천 GPS',llText(g)],['글로100',p],['Texture',toRom(p,false)],['X 간략화',toRom(p,true)],['구역',zoneText(g)]];
+  return [['원천 GPS',llText(g)],['글로100',p],['Texture',toRom(p,false)],['X 간략화',toRom(p,true)],['구역',zoneText(g)]].concat(homeRows(g));
+}
+/* ── 홈 원점과 거리 ── */
+var DIR16=['북','북북동','북동','동북동','동','동남동','남동','남남동','남','남남서','남서','서남서','서','서북서','북서','북북서'];
+function rad(x){return x*Math.PI/180}
+function distKm(a,b){   // 대권 거리(하버사인), 지구 평균 반지름
+  var dl=rad(b.lat-a.lat),dn=rad(b.lon-a.lon);
+  var h=Math.pow(Math.sin(dl/2),2)+Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.pow(Math.sin(dn/2),2);
+  return 2*6371.0088*Math.asin(Math.min(1,Math.sqrt(h)));
+}
+function bearing(a,b){
+  var p1=rad(a.lat),p2=rad(b.lat),dn=rad(b.lon-a.lon);
+  return (Math.atan2(Math.sin(dn)*Math.cos(p2),Math.cos(p1)*Math.sin(p2)-Math.sin(p1)*Math.cos(p2)*Math.cos(dn))*180/Math.PI+360)%360;
+}
+function fmtKm(km){
+  if(km<1)return (km*1000<10?(km*1000).toFixed(2):Math.round(km*1000).toLocaleString('ko-KR'))+' m';
+  return (km<100?km.toFixed(2):Math.round(km).toLocaleString('ko-KR'))+' km';
+}
+function commonCell(g,h){
+  if(g.oct!==h.oct)return '없음 (다른 구역)';
+  var n=0;while(n<8&&g.pairs[n][0]===h.pairs[n][0]&&g.pairs[n][1]===h.pairs[n][1])n++;
+  if(n===0)return g.oct+'구역만 같음';
+  if(n===8)return '같은 칸 (8음절 모두 같음)';
+  return g.oct+sylls(g).slice(0,n).join('')+' · '+STEP[n-1]+' 칸 ('+SIZE[n-1]+')';
+}
+var home=store('hgr-home');
+function homeG(){return home?encode(home.lat,home.lon):null}
+function homeRows(g){
+  var h=homeG();if(!h)return [];
+  var km=distKm(h,g),b=bearing(h,g),dir=DIR16[Math.round(b/22.5)%16];
+  var ns=(g.lat-h.lat)*111.32,ew=(g.lon-h.lon)*111.32*Math.cos(rad((g.lat+h.lat)/2));
+  var rows=[['홈에서 거리',fmtKm(km)+(km>=0.001?'':' (홈과 같은 점)')]];
+  if(km>=0.001)rows.push(['홈에서 방위',b.toFixed(1)+'° '+dir],
+    ['남북 · 동서',(ns>=0?'북 ':'남 ')+fmtKm(Math.abs(ns))+' · '+(ew>=0?'동 ':'서 ')+fmtKm(Math.abs(ew))+(km>300?' (먼 거리라 참고값)':'')]);
+  rows.push(['공통 상위 칸',commonCell(g,h)]);
+  return rows;
+}
+function renderHome(){
+  var el=$('homeBar');if(!el)return;
+  if(!home){el.innerHTML='<span>홈 원점이 없습니다. 지점을 정한 뒤 [홈으로 지정]을 누르면 이후 지점마다 홈에서의 거리를 함께 보여 줍니다.</span><span class="sp"></span><button type="button" class="ghost sm" id="homeSet">홈으로 지정</button>';}
+  else{el.innerHTML='<b>홈</b><span class="hc">'+esc(home.code)+'</span><span>'+fx(home.lat,7)+', '+fx(home.lon,7)+'</span><span class="sp"></span><button type="button" class="ghost sm" id="homeSet">지금 지점을 홈으로</button><button type="button" class="ghost sm" id="homeClear">홈 해제</button>';}
+  $('homeSet').onclick=function(){var g=runGps();if(g)setHome(g);else $('gpsErr').textContent='먼저 코드 창에 지점을 정해 주세요.'};
+  if($('homeClear'))$('homeClear').onclick=function(){home=null;store('hgr-home',null);refreshHome()};
+}
+function setHome(g){home={lat:g.lat,lon:g.lon,code:plain(g)};store('hgr-home',home);refreshHome()}
+function refreshHome(){
+  renderHome();
+  if(curGps)kvRows($('gpsKv'),glRows(curGps));
+  if(pick.g){kvRows($('pKv'),glRows(pick.g));drawHomeLine(pick,pick.g)}
+  if(big.g){kvRows($('cKv'),glRows(big.g));drawHomeLine(big,big.g)}
+}
+function drawHomeLine(holder,g){
+  if(!holder.map||!window.google)return;
+  if(!home){if(holder.line)holder.line.setMap(null);return}
+  var path=[{lat:home.lat,lng:home.lon},{lat:g.lat,lng:g.lon}];
+  if(!holder.line)holder.line=new google.maps.Polyline({map:holder.map,path:path,geodesic:true,clickable:false,strokeColor:'#1f7a4a',strokeOpacity:0,
+    icons:[{icon:{path:'M 0,-1 0,1',strokeOpacity:.9,strokeColor:'#1f7a4a',scale:3},offset:'0',repeat:'12px'},
+           {icon:{path:google.maps.SymbolPath.CIRCLE,scale:6,fillColor:'#1f7a4a',fillOpacity:1,strokeColor:'#ffffff',strokeWeight:2,strokeOpacity:1},offset:'0%'}]});
+  else{holder.line.setPath(path);holder.line.setMap(holder.map)}
 }
 function store(k,v){try{if(v===undefined)return JSON.parse(localStorage.getItem(k)||'null');localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}}
 
@@ -495,7 +560,9 @@ window.addEventListener('hashchange',route);
 
 /* ── 주소변환 ── */
 function runRom(){var t=$('hanIn').value;$('outTex').textContent=toRom(t,false);$('outSim').textContent=toRom(t,true);store('hgr-han',t)}
+var curGps=null;
 function showGps(g){
+  curGps=g;
   $('gpsCode').className='code';$('gpsCode').innerHTML=codeHTML(g);
   kvRows($('gpsKv'),glRows(g));
   renderZoom($('gpsZoom'),g,null);
@@ -562,7 +629,7 @@ function pickAt(pos){
   pick.g=encode(pos.lat,pos.lng);pick.addr='';
   if(pick.marker)pick.marker.set(pos);
   $('pCode').className='code';$('pCode').innerHTML=codeHTML(pick.g);
-  kvRows($('pKv'),glRows(pick.g));
+  kvRows($('pKv'),glRows(pick.g));drawHomeLine(pick,pick.g);
   clearCell(pick);var gz=pick.g;renderZoom($('pZoom'),gz,function(i){showCell(pick,gz,i)});
   $('pHelpBody').innerHTML=helpHTML(pick.g);
   $('pickApply').disabled=false;
@@ -595,6 +662,7 @@ function openPicker(){
       pick.marker=makeMarker(pick.map,cur);
       pick.map.addListener('click',function(e){pickAt({lat:e.latLng.lat(),lng:e.latLng.lng()})});
       pick.marker.onDrag(pickAt);
+      if(pick.g)drawHomeLine(pick,pick.g);
     }else if(!keep){pick.map.setCenter(cur);pick.marker.set(cur)}
   },function(){});
 }
@@ -681,13 +749,15 @@ function renderCard(){
   var g=big.g,name=$('cName').value.trim();
   $('card').hidden=false;
   $('cCode').innerHTML=codeHTML(g);
-  kvRows($('cKv'),glRows(g));
+  kvRows($('cKv'),glRows(g));drawHomeLine(big,g);
   clearCell(big);renderZoom($('cZoom'),g,function(i){showCell(big,g,i)});
   $('cLinks').innerHTML=linksHTML(g,name);
   $('cHelpBody').innerHTML=helpHTML(g);
   $('cNote').textContent='';
 }
 $('cName').addEventListener('input',function(){if(!big.g)return;var n=$('cName').value.trim();$('cLinks').innerHTML=linksHTML(big.g,n);setIW(big.g,n)});
+$('cHome').onclick=function(){if(big.g){setHome(big.g);$('cNote').textContent='이 지점을 홈 원점으로 정했습니다.'}};
+$('pickHome').onclick=function(){if(pick.g){setHome(pick.g);$('pickStat').textContent='이 지점을 홈 원점으로 정했습니다.'}};
 $('cMsg').onclick=function(){if(big.g)copyText(msgText(big.g,$('cName').value.trim()),$('cMsg'))};
 $('cSave').onclick=function(){
   if(!big.g)return;
@@ -721,7 +791,7 @@ $('histClear').onclick=function(){if(confirm('저장한 지점을 모두 지울�
 /* ── 시작 ── */
 var sv=store('hgr-han');if(typeof sv==='string')$('hanIn').value=sv;
 var sg=store('hgr-gps');if(typeof sg==='string'){$('gpsIn').value=sg;runGps()}
-runRom();drawHist();route();
+renderHome();runRom();drawHist();route();
 window.__hgrApp={encode:encode,plain:plain,toRom:toRom,decode:decode};
 })();
 </script>
