@@ -143,6 +143,17 @@ dialog::backdrop{background:var(--shade)}
 .pick{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:start}
 .pick .apply{align-self:stretch;display:flex;flex-direction:column;gap:8px;justify-content:flex-start}
 .pick .apply button{padding:12px 22px;font-size:1rem}
+/* 넓은 화면: 왼쪽 지도(고정), 오른쪽 정보(따로 스크롤), 적용 단추는 정보 맨 위 */
+.mod-l{display:flex;flex-direction:column;gap:12px;min-width:0}
+@media (min-width:900px){
+  dialog{width:min(1280px,calc(100vw - 24px))}
+  .mod-b{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;overflow:hidden;height:calc(100dvh - 24px - 58px)}
+  .mod-l{min-height:0}
+  .mod-l .map-mod{height:auto;flex:1 1 auto;min-height:280px}
+  .pick{grid-template-columns:1fr;overflow-y:auto;min-height:0;align-content:start;padding-right:4px}
+  .pick .apply{flex-direction:row;order:-1;position:sticky;top:0;z-index:2;background:var(--paper);padding:0 0 6px}
+  .pick .apply button{flex:1}
+}
 @media (max-width:640px){.pick{grid-template-columns:1fr}.pick .apply{flex-direction:row;order:-1;position:sticky;top:0;z-index:2;background:var(--paper);padding:4px 0}.pick .apply button{flex:1}.map-mod{height:36dvh}}
 </style>
 </head>
@@ -245,9 +256,11 @@ dialog::backdrop{background:var(--shade)}
       <button type="button" class="ghost sm" id="pickClose" aria-label="닫기">닫기</button>
     </div>
     <div class="mod-b">
+      <div class="mod-l">
       <div class="map-tools"><button type="button" class="ghost sm" id="pickLoc">내 위치로</button><button type="button" class="ghost sm" id="pickHome">여기를 홈으로</button><span class="hint" id="pickStat"></span></div>
       <div class="row"><input type="text" id="pickIn" class="mono" placeholder="좌표 직접 입력: 37.5390208, 126.7236864" aria-label="좌표 직접 입력" autocomplete="off"><button type="button" class="ghost sm" id="pickGo">이 좌표로</button></div>
       <div class="map map-mod" id="mapPick"><div class="map-msg">지도를 불러오는 중입니다…</div></div>
+      </div>
       <div class="pick">
         <div style="display:flex;flex-direction:column;gap:10px;min-width:0">
           <div class="code empty" id="pCode">지도 위 지점을 누르세요.</div>
