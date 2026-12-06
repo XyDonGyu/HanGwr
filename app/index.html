@@ -179,7 +179,7 @@ dialog::backdrop{background:var(--shade)}
 
     <section class="panel gps" aria-labelledby="h-gps">
       <div class="panel-h"><h2 id="h-gps">GPS / 글로100 코드</h2><span class="tag">GPS · GLO100</span></div>
-      <label for="gpsIn">위도, 경도 또는 글로100 코드 (예: <code>37.5390208, 126.7236864</code> · <code>2도샤.며더초야뇨야</code>)</label>
+      <label for="gpsIn">위도, 경도, 글로100 코드 또는 주소 (예: <code>37.5390208, 126.7236864</code> · <code>2도샤.며더초야뇨야</code>)</label>
       <div class="row">
         <input type="text" id="gpsIn" class="mono" autocomplete="off" spellcheck="false">
         <button type="button" id="gpsRun" class="ghost">코드 계산</button>
@@ -258,7 +258,7 @@ dialog::backdrop{background:var(--shade)}
     <div class="mod-b">
       <div class="mod-l">
       <div class="map-tools"><button type="button" class="ghost sm" id="pickLoc">내 위치로</button><button type="button" class="ghost sm" id="pickHome">여기를 홈으로</button><span class="hint" id="pickStat"></span></div>
-      <div class="row"><input type="text" id="pickIn" class="mono" placeholder="좌표 직접 입력: 37.5390208, 126.7236864" aria-label="좌표 직접 입력" autocomplete="off"><button type="button" class="ghost sm" id="pickGo">이 좌표로</button></div>
+      <div class="row"><input type="text" id="pickIn" class="mono" placeholder="좌표 또는 주소: 37.5390208, 126.7236864 · 경기도 양평군 용문면 다문리 618-7" aria-label="좌표 직접 입력" autocomplete="off"><button type="button" class="ghost sm" id="pickGo">이 좌표로</button></div>
       <div class="map map-mod" id="mapPick"><div class="map-msg">지도를 불러오는 중입니다…</div></div>
       </div>
       <div class="pick">
@@ -356,6 +356,23 @@ function parseLL(s){
   if(!(Math.abs(lat)<90))throw '위도는 -90보다 크고 90보다 작아야 합니다.';
   if(!(Math.abs(lon)<=180))throw '경도는 -180에서 180 사이여야 합니다.';
   return {lat:lat,lon:lon};
+}
+/* 좌표도 글로100 코드도 아니면 주소·지명으로 본다 */
+function isAddress(s){
+  if(parseGloCode(s))return false;
+  var t=s.replace(/북위|남위|동경|서경/g,'').replace(/[NSEWnsew]/g,'');
+  return /[가-힣a-zA-Z]/.test(t);
+}
+var LOC_TYPE={ROOFTOP:'건물 위치',RANGE_INTERPOLATED:'도로 구간 추정',GEOMETRIC_CENTER:'지역 가운데',APPROXIMATE:'대략 위치'};
+function geocodeAddress(q){
+  return loadMaps().then(function(){return new Promise(function(res,rej){
+    geocoder=geocoder||new google.maps.Geocoder();
+    geocoder.geocode({address:q,language:'ko',region:'kr'},function(r,st){
+      if(st==='OK'&&r&&r[0]){var L=r[0].geometry.location;
+        res({lat:L.lat(),lon:L.lng(),addr:r[0].formatted_address.replace(/^대한민국\s*/,''),type:LOC_TYPE[r[0].geometry.location_type]||'',many:r.length>1})}
+      else rej(st==='ZERO_RESULTS'?'주소를 찾지 못했습니다. 시·군·구부터 번지까지 다시 확인해 주세요.':'주소 검색에 실패했습니다('+st+').');
+    });
+  })});
 }
 
 /* 이름 풀이 도움말 표 */
@@ -583,6 +600,7 @@ function showGps(g){
 function runGps(){
   $('gpsErr').textContent='';
   var s=$('gpsIn').value.trim();if(!s)return;
+  if(isAddress(s)){runGpsAddress(s);return}
   try{
     var g;
     var code=parseGloCode(s);
@@ -590,6 +608,15 @@ function runGps(){
     else{var ll=parseLL(s);if(!ll)throw '좌표(위도, 경도) 또는 구역 숫자로 시작하는 글로100 코드를 넣어 주세요.';g=encode(ll.lat,ll.lon)}
     showGps(g);store('hgr-gps',s);return g;
   }catch(e){$('gpsErr').textContent=e}
+}
+function runGpsAddress(q){
+  $('gpsErr').textContent='주소를 찾는 중…';
+  geocodeAddress(q).then(function(a){
+    var g=encode(a.lat,a.lon);
+    $('gpsIn').value=llText(g);store('hgr-gps',$('gpsIn').value);showGps(g);
+    $('gpsErr').textContent='주소를 좌표로 바꿨습니다: '+a.addr+(a.type?' ('+a.type+')':'')+(a.many?' · 결과가 여러 개라 첫 번째를 썼습니다':'');
+    $('hanIn').value=a.addr+'\n글로100 '+plain(g);runRom();
+  },function(e){$('gpsErr').textContent=String(e)});
 }
 $('hanIn').addEventListener('input',runRom);
 $('gpsRun').onclick=runGps;
@@ -646,15 +673,23 @@ function pickAt(pos){
   clearCell(pick);var gz=pick.g;renderZoom($('pZoom'),gz,function(i){showCell(pick,gz,i)});
   $('pHelpBody').innerHTML=helpHTML(pick.g);
   $('pickApply').disabled=false;
-  var g0=pick.g;loadMaps().then(function(){return reverseGeocode(pos)}).then(function(a){if(pick.g===g0)pick.addr=a},function(){});
+  var g0=pick.g;loadMaps().then(function(){return reverseGeocode(pos)}).then(function(a){if(pick.g===g0&&!pick.addr)pick.addr=a},function(){});
 }
 function openPicker(){
   var dlg=$('picker');
   if(dlg.showModal)dlg.showModal();else dlg.setAttribute('open','');
   $('pickStat').textContent='';
   // 시작점 우선순위: 코드 창에 새로 넣은 좌표 → 모달에서 마지막으로 고른 지점 → 코드 창의 좌표 → 현재 위치
-  var gpsTxt=$('gpsIn').value.trim(),fromGps=gpsTxt?runGps():null,start=null,keep=false;
-  if(fromGps&&gpsTxt!==pick.applied)start={lat:fromGps.lat,lng:fromGps.lon};
+  var gpsTxt=$('gpsIn').value.trim(),fromGps=(gpsTxt&&!isAddress(gpsTxt))?runGps():null,start=null,keep=false;
+  var addrMode=gpsTxt&&isAddress(gpsTxt);
+  if(addrMode){
+    pick.g=null;$('pickApply').disabled=true;$('pickStat').textContent='주소를 찾는 중…';
+    geocodeAddress(gpsTxt).then(function(a){
+      var p={lat:a.lat,lng:a.lon};if(pick.map){pick.map.setCenter(p);pick.map.setZoom(17)}
+      pickAt(p);pick.addr=a.addr;$('pickStat').textContent='주소를 찾았습니다: '+a.addr+(a.type?' ('+a.type+')':'');
+    },function(e){$('pickStat').textContent=String(e)});
+  }
+  else if(fromGps&&gpsTxt!==pick.applied)start={lat:fromGps.lat,lng:fromGps.lon};
   else if(pick.g)keep=true;
   else if(fromGps)start={lat:fromGps.lat,lng:fromGps.lon};
   if(keep){
@@ -664,7 +699,7 @@ function openPicker(){
     if(pick.map){pick.map.setCenter(start);pick.map.setZoom(17)}
     pickAt(start);
     $('pickStat').textContent='코드 창의 좌표에서 시작합니다. 현재 위치로 가려면 [내 위치로]를 누르세요.';
-  }else{
+  }else if(!addrMode){
     pick.g=null;$('pickApply').disabled=true;
     pickMyLoc();
   }
@@ -694,6 +729,16 @@ function closePicker(){var d=$('picker');if(d.close)d.close();else d.removeAttri
 $('openPicker').onclick=openPicker;
 $('pickLoc').onclick=function(){pickMyLoc()};
 function pickManual(){
+  var q=$('pickIn').value.trim();
+  if(q&&isAddress(q)){
+    $('pickStat').textContent='주소를 찾는 중…';
+    geocodeAddress(q).then(function(a){
+      var p={lat:a.lat,lng:a.lon};if(pick.map){pick.map.setCenter(p);pick.map.setZoom(17)}
+      pickAt(p);pick.addr=a.addr;
+      $('pickStat').textContent='주소를 찾았습니다: '+a.addr+(a.type?' ('+a.type+')':'')+(a.many?' · 결과가 여러 개라 첫 번째를 썼습니다':'');
+    },function(e){$('pickStat').textContent=String(e)});
+    return;
+  }
   try{var ll=parseLL($('pickIn').value);if(!ll)throw '위도, 경도 두 값을 넣어 주세요.';
     var p={lat:ll.lat,lng:ll.lon};if(pick.map){pick.map.setCenter(p);pick.map.setZoom(17)}pickAt(p);$('pickStat').textContent='입력한 좌표로 옮겼습니다.';
   }catch(e){$('pickStat').textContent=String(e)}
