@@ -36,6 +36,10 @@ body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--body);font-
 nav{display:flex;gap:4px}
 nav a{padding:6px 14px;border-radius:999px;color:var(--fg);text-decoration:none;font-weight:500;border:1px solid transparent}
 /* 문자 선택: 한글을 그대로 두고 한글로망 문자 글꼴(저작권 한글로망)로 바꿔 그린다 */
+@font-face{font-family:'HGR ARGM 203';src:url('fonts/hgr-argm203.woff2') format('woff2');font-display:swap}
+@font-face{font-family:'HGR Russia';src:url('fonts/hgr-russia.woff2') format('woff2');font-display:swap}
+:root[data-script="argm203"] .code,:root[data-script="argm203"] .zp .zs,:root[data-script="argm203"] .scr{font-family:'HGR ARGM 203',var(--display)}
+:root[data-script="russia"] .code,:root[data-script="russia"] .zp .zs,:root[data-script="russia"] .scr{font-family:'HGR Russia',var(--display)}
 @font-face{font-family:'HGR Greek';src:url('fonts/hgr-greek.woff2') format('woff2');font-display:swap}
 @font-face{font-family:'HGR Arabic';src:url('fonts/hgr-arabic.woff2') format('woff2');font-display:swap}
 @font-face{font-family:'HGR ARGM AB';src:url('fonts/hgr-argm-ab.woff2') format('woff2');font-display:swap}
@@ -177,7 +181,7 @@ dialog::backdrop{background:var(--shade)}
   <div class="in">
     <div class="brand">한글로망 <small>HanGwr</small></div>
     <label class="scrsel" for="scriptSel">문자
-      <select id="scriptSel"><option value="">한글</option><option value="greek">그리스 문자</option><option value="arabic">아랍 문자 (알글 고딕)</option><option value="argm-ab">아랍 문자 (ARGM200AB)</option><option value="burma">버마 문자</option><option value="argm-jp">일본 가나 (ARGM202JP)</option></select>
+      <select id="scriptSel"><option value="">한글</option><option value="argm203">영어 라틴 (AGRM203)</option><option value="russia">러시아 문자</option><option value="greek">그리스 문자</option><option value="arabic">아랍 문자 (알글 고딕)</option><option value="argm-ab">아랍 문자 (ARGM200AB)</option><option value="burma">버마 문자</option><option value="argm-jp">일본 가나 (ARGM202JP)</option></select>
     </label>
     <nav aria-label="화면">
       <a href="#addr" data-view="addr">주소변환</a>
