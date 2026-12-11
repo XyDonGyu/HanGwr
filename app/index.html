@@ -35,6 +35,20 @@ body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--body);font-
 .brand small{font-family:var(--body);font-weight:500;font-size:.8rem;color:var(--muted);margin-left:6px}
 nav{display:flex;gap:4px}
 nav a{padding:6px 14px;border-radius:999px;color:var(--fg);text-decoration:none;font-weight:500;border:1px solid transparent}
+/* 문자 선택: 한글을 그대로 두고 한글로망 문자 글꼴(저작권 한글로망)로 바꿔 그린다 */
+@font-face{font-family:'HGR Greek';src:url('fonts/hgr-greek.woff2') format('woff2');font-display:swap}
+@font-face{font-family:'HGR Arabic';src:url('fonts/hgr-arabic.woff2') format('woff2');font-display:swap}
+@font-face{font-family:'HGR ARGM AB';src:url('fonts/hgr-argm-ab.woff2') format('woff2');font-display:swap}
+@font-face{font-family:'HGR Burma';src:url('fonts/hgr-burma.woff2') format('woff2');font-display:swap}
+@font-face{font-family:'HGR ARGM JP';src:url('fonts/hgr-argm-jp.woff2') format('woff2');font-display:swap}
+:root[data-script="greek"] .code,:root[data-script="greek"] .zp .zs,:root[data-script="greek"] .scr{font-family:'HGR Greek',var(--display)}
+:root[data-script="arabic"] .code,:root[data-script="arabic"] .zp .zs,:root[data-script="arabic"] .scr{font-family:'HGR Arabic',var(--display)}
+:root[data-script="argm-ab"] .code,:root[data-script="argm-ab"] .zp .zs,:root[data-script="argm-ab"] .scr{font-family:'HGR ARGM AB',var(--display)}
+:root[data-script="burma"] .code,:root[data-script="burma"] .zp .zs,:root[data-script="burma"] .scr{font-family:'HGR Burma',var(--display)}
+:root[data-script="argm-jp"] .code,:root[data-script="argm-jp"] .zp .zs,:root[data-script="argm-jp"] .scr{font-family:'HGR ARGM JP',var(--display)}
+.scrsel{display:flex;gap:6px;align-items:center;font-size:.85rem;color:var(--muted)}
+.scrsel select{padding:5px 8px;font-size:.88rem}
+.out.scr{font-size:1.5rem;line-height:1.5}
 nav a[aria-current="page"]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:700}
 main{max-width:1320px;margin:0 auto;padding:22px max(16px,env(safe-area-inset-right,0px)) 56px max(16px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:18px}
 main > [hidden]{display:none!important}
@@ -162,6 +176,9 @@ dialog::backdrop{background:var(--shade)}
 <header class="top">
   <div class="in">
     <div class="brand">한글로망 <small>HanGwr</small></div>
+    <label class="scrsel" for="scriptSel">문자
+      <select id="scriptSel"><option value="">한글</option><option value="greek">그리스 문자</option><option value="arabic">아랍 문자 (알글 고딕)</option><option value="argm-ab">아랍 문자 (ARGM200AB)</option><option value="burma">버마 문자</option><option value="argm-jp">일본 가나 (ARGM202JP)</option></select>
+    </label>
     <nav aria-label="화면">
       <a href="#addr" data-view="addr">주소변환</a>
       <a href="#map" data-view="map">지도</a>
@@ -205,6 +222,11 @@ dialog::backdrop{background:var(--shade)}
           <span class="lbl">X 간략화</span>
           <div class="out" id="outSim" aria-live="polite"></div>
           <div><button type="button" class="ghost sm" data-copy="outSim">복사</button></div>
+        </div>
+        <div id="scrBox" hidden>
+          <span class="lbl" id="scrLbl">선택 문자</span>
+          <div class="out scr" id="outScr" aria-live="polite"></div>
+          <p class="hint" style="margin:0">글꼴로 바꿔 그린 것이라, 복사하면 한글로 붙여 넣어집니다.</p>
         </div>
       </div>
       <p class="hint">한글이 아닌 글자(숫자, 띄어쓰기, 점)는 그대로 둡니다. 두 표기 모두 한글로 그대로 되돌릴 수 있습니다.</p>
@@ -589,7 +611,15 @@ function route(){
 window.addEventListener('hashchange',route);
 
 /* ── 주소변환 ── */
-function runRom(){var t=$('hanIn').value;$('outTex').textContent=toRom(t,false);$('outSim').textContent=toRom(t,true);store('hgr-han',t)}
+function runRom(){var t=$('hanIn').value;$('outTex').textContent=toRom(t,false);$('outSim').textContent=toRom(t,true);$('outScr').textContent=t;store('hgr-han',t)}
+function setScript(k){
+  if(k&&!$('scriptSel').querySelector('option[value="'+k+'"]'))k='';
+  if(k)document.documentElement.setAttribute('data-script',k);else document.documentElement.removeAttribute('data-script');
+  $('scriptSel').value=k||'';$('scrBox').hidden=!k;
+  var o=$('scriptSel').selectedOptions[0];$('scrLbl').textContent=k?o.textContent+' 표기':'';
+  store('hgr-script',k||'');
+}
+$('scriptSel').onchange=function(){setScript(this.value)};
 var curGps=null;
 function showGps(g){
   curGps=g;
@@ -849,6 +879,7 @@ $('histClear').onclick=function(){if(confirm('저장한 지점을 모두 지울�
 /* ── 시작 ── */
 var sv=store('hgr-han');if(typeof sv==='string')$('hanIn').value=sv;
 var sg=store('hgr-gps');if(typeof sg==='string'){$('gpsIn').value=sg;runGps()}
+var ssv=store('hgr-script');setScript(typeof ssv==='string'?ssv:'');
 renderHome();runRom();drawHist();route();
 window.__hgrApp={encode:encode,plain:plain,toRom:toRom,decode:decode};
 })();
